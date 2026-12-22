@@ -1,0 +1,19 @@
+<!doctype html><html lang="zh-Hant"><meta charset=utf-8><meta name="viewport" content="width=device-width,initial-scale=1"><title>雙路指揮 · 極地中繼站</title><link rel=stylesheet href="/style.css">
+<body><main>
+<header><svg width="44" height="44" viewBox="0 0 44 44" fill="none" stroke="#58efd6" stroke-width="5"><path d="M4 34 21 6 39 34H28L17 17M13 34l9-15"/></svg><h1>雙路指揮<small>DUAL COMMAND</small></h1><span id="net">連線中</span>
+<div class="stats"><div>波次<b id="wave"></b></div><div>核心<b id="hp"></b></div><div>資源<b id="money"></b></div></div></header>
+<section><article>
+<div class="strip"><strong>極地中繼站</strong><small>STATION 07</small><span>┄ 預計　━ 已放行</span></div>
+<div id="map"></div>
+<div id="guide"><span id="hint"></span><button id="skip">略過</button><button class="primary" id="start">▶　開始防守</button><button id="replay" class="primary" hidden>再戰一局</button></div>
+<div id="weapons"></div>
+</article>
+<aside>
+<div class="row"><svg viewBox="0 0 60 60" width="53" height="53"><path fill="#ffd083" d="M7 18 18 6H42L53 18V44L39 55H21L7 44Z"/><path fill="#192730" d="M8 25H52L47 41H13ZM3 21H57V25H3ZM25 9H35L33 17H27Z"/><path stroke="#ffbc55" stroke-width="4" d="M19 32H26M34 32H41M2 28V41M58 28V41"/></svg><div><strong>岔口班長</strong><small id="status"></small></div><button hidden id="retry">重試</button><button id="voice">語音 關</button></div>
+<div id="plan"></div><div id="last"></div>
+<div class="row" id="quick"><button>走上路</button><button>走下路</button><button>少放</button></div>
+<form><input id="msg" maxlength="120" placeholder="給班長指令，例如「下路少放」"><button>送出</button></form>
+<div class="row"><button id="take">接管閘門</button><select id="lane"><option value="lower">下路</option><option value="upper">上路</option></select><button id="power">調電</button><button id="skill">脈衝</button></div>
+<div id="manual" hidden><input id="size" type=number min=1 max=6 value=2><button id="release">放行所選路線</button><button id="priority">集火重甲</button></div>
+<div class="strip">指揮紀錄<small>COMMS</small></div><div id="log"></div>
+</aside></section></main><script type=module src="/main.ts"></script></body></html>

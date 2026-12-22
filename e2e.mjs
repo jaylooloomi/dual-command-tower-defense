@@ -1,0 +1,167 @@
+import {chromium} from 'playwright'
+import {mkdirSync,writeFileSync} from 'node:fs'
+import assert from 'node:assert/strict'
+import {pads} from './geometry.ts'
+const base=process.env.GAME_URL||'http://127.0.0.1:5189'
+const evidence='evidence'
+mkdirSync(evidence,{recursive:true})
+const browser=await chromium.launch({channel:'msedge'})
+const result={date:new Date().toISOString(),base,browser:browser.version(),tests:[],errors:[]}
+const save=()=>writeFileSync(evidence+'/e2e.json',JSON.stringify(result,null,2))
+async function run(mobile){
+ const viewport=mobile?{width:390,height:844}:{width:1440,height:900}
+ const name=mobile?'mobile':'desktop'
+ const page=await browser.newPage({viewport,isMobile:mobile,hasTouch:mobile})
+ page.setDefaultTimeout(6000)
+ let s,connections=0
+ const observed=new Set()
+ const rows=[]
+ result.tests.push({name,viewport,rows})
+ const log=(test,info={})=>{
+  const row={test,tick:s?.tick,wave:s?.wave,...info}
+  rows.push(row);console.log(name,JSON.stringify(row));save()
+ }
+ await page.addInitScript(()=>{
+  window.samples=[]
+ let start=0,old=''
+ new MutationObserver(()=>{
+  if(start&&document.querySelector('#money')?.textContent!==old){
+   const t=start;start=0
+   requestAnimationFrame(()=>window.samples.push(Math.round(performance.now()-t)))
+  }
+ }).observe(document,{subtree:true,childList:true,characterData:true})
+ const WS=window.WebSocket
+  window.WebSocket=class extends WS{
+   send(msg){
+    if(this.url.endsWith('/play')&&['build','upgrade'].includes(JSON.parse(msg).type)){
+      start=performance.now()
+      old=document.querySelector('#money')?.textContent
+    }
+    return super.send(msg)
+   }
+   constructor(...args){super(...args);if(this.url.endsWith('/play'))window.testSocket=this}
+  }
+ })
+ page.on('pageerror',e=>{result.errors.push(e.message);console.error(e.message)})
+ page.on('websocket',ws=>{
+  if(!ws.url().endsWith('/play'))return
+  connections++
+  ws.on('framereceived',({payload})=>{
+   const data=JSON.parse(payload)
+   if(!data.phase)return
+   s=data
+   if(!observed.has(s.wave)&&s.phase==='playing'){
+    observed.add(s.wave);log('wave',{hp:s.hp,money:s.money,kills:s.kills})
+   }
+  })
+ })
+ const wait=async(fn,ms=5000)=>{
+  const until=Date.now()+ms
+  while(!fn()){
+   if(Date.now()>until)throw Error('Timeout '+fn+' '+JSON.stringify([s?.phase,s?.tick,s?.plan,s?.towers,s?.events.slice(0,4)]))
+   await page.waitForTimeout(20)
+  }
+ }
+ const action=async(sel,opt={})=>page.locator(sel)[mobile?'tap':'click'](opt)
+ const pad=async i=>{
+  const box=await page.locator('canvas').boundingBox()
+  await action('canvas',{position:{x:box.width*pads[i].x/1000,y:box.height*pads[i].y/640}})
+ }
+ const build=async(i,type)=>{
+  await action('#'+type);await pad(i)
+  await wait(()=>s.towers.some(t=>t.slot===i&&t.type===type))
+  log('build',{slot:i,type})
+ }
+ const screenshot=async id=>page.screenshot({path:evidence+'/'+name+'-'+id+'.png'})
+ try{
+  await page.goto(base)
+  await wait(()=>s?.phase==='ready',15000)
+  await page.locator('canvas').waitFor()
+  await page.waitForTimeout(450)
+  await action('#start')
+  await wait(()=>s.phase==='playing')
+  assert.equal(s.plan.lane,'lower')
+  log('autonomous plan',{plan:s.plan})
+  await wait(()=>s.tick>=110)
+  assert(!s.last)
+  log('tutorial waited for tower')
+  if(mobile)await action('#skip')
+  else await build(0,'gun')
+  await wait(()=>s.last)
+  const status=await page.locator('#status').innerText()
+  log('agent status',{status})
+  assert(status.includes('備援'))
+  assert.equal(s.last.lane,'lower')
+  log('autonomous release',{last:s.last,enemies:s.enemies.length})
+  if(mobile){
+   await build(0,'slow')
+   assert.equal(s.plan.batchSize,5)
+   log('tower changed plan',{plan:s.plan})
+   await page.fill('#msg','上路少放')
+   await page.press('#msg','Enter')
+   await wait(()=>s.plan?.lane==='upper'&&s.plan.batchSize===2)
+   log('player changed plan',{plan:s.plan})
+   await wait(()=>s.last?.lane==='upper'&&s.last.batchSize===2)
+   log('second batch confirmed',{last:s.last})
+   await page.evaluate(()=>{document.activeElement.blur();scrollTo(0,0)})
+   await screenshot('play')
+   const sizes=await page.evaluate(()=>({width:document.documentElement.scrollWidth,height:document.documentElement.scrollHeight}))
+   log('layout',sizes)
+   assert(sizes.width<=390)
+   await action('#take');await wait(()=>s.manual&&!s.plan)
+   log('takeover')
+   await action('#take');await wait(()=>!s.manual&&s.plan)
+   log('restored')
+   const room=s.roomId,before=s.tick
+   await page.evaluate(()=>window.testSocket.close())
+   await wait(()=>connections>=2&&s.tick>before+5,10000)
+   assert.equal(s.roomId,room);assert.equal(s.towers.length,1)
+   log('resumed',{connections,before})
+   const send=async cmd=>page.evaluate(c=>window.testSocket.send(JSON.stringify(c)),cmd)
+   const expired={type:'say',text:'少放',commandId:'e2e',roomId:room,basedOnSeq:s.seq,expiresAtTick:s.tick}
+   for(const [pattern,cmd] of [['過期',expired],['重複',expired],['先接管',{...expired,type:'plan_release',text:undefined,commandId:'forbidden',executeAtTick:s.tick+30,expiresAtTick:s.tick+120,lane:'lower',waveId:s.wave,batchSize:1}]]){
+    await send(cmd)
+    await wait(()=>s.events.some(e=>e.kind==='拒絕'&&e.text.includes(pattern)))
+    log('rejected',{pattern})
+   }
+   await screenshot('reject')
+   await action('#power')
+   await wait(()=>s.power==='lower')
+   log('power',{lane:s.power})
+   await action('#voice')
+   await action('#voice')
+   log('TTS toggled twice (audio unverified)')
+  }else{
+   await build(1,'blast')
+   await wait(()=>s.money>=70,16000)
+   await build(2,'slow')
+   await screenshot('play')
+   for(const level of [2,3])for(const slot of [0,1,2]){
+    await wait(()=>s.money>=60*(level-1),30000)
+    await pad(slot);await action('#upgrade')
+    await wait(()=>s.towers.some(t=>t.slot===slot&&t.level===level))
+    log('upgrade',{slot,level})
+   }
+   await wait(()=>s.phase!=='playing',180000)
+   await screenshot('end')
+   log('settlement',{phase:s.phase,hp:s.hp,kills:s.kills,seconds:s.tick/20})
+   assert.equal(s.phase,'won')
+   assert.equal(observed.size,5)
+   const prior=s.roomId
+   await action('#replay')
+   await wait(()=>prior!==s.roomId&&s.phase==='playing'&&s.wave===1&&!s.towers.length)
+   log('replay')
+  }
+  const samples=await page.evaluate(()=>window.samples)
+  log('send to resource display mutation + animation frame (ms)',{samples,p95:[...samples].sort((a,b)=>a-b)[Math.ceil(samples.length*.95)-1]})
+ }catch(e){await screenshot('failure').catch(()=>{});throw e}
+ finally{await page.close()}
+}
+try{
+ const settled=await Promise.allSettled([run(false),run(true)])
+ for(const r of settled)if(r.status==='rejected'){console.error(r.reason);result.errors.push(r.reason.message)}
+ result.pass=!result.errors.length
+ if(!result.pass)process.exitCode=1
+}finally{save();await browser.close()}
+
+

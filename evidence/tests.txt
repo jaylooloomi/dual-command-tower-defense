@@ -1,0 +1,16 @@
+{ wave: 5, seconds: 306.65, kills: 154, hp: 6 }
+✔ autonomous gate, change plan and lock released lane (17.4994ms)
+✔ role, replay, duplicate, stale plan, invalid size, takeover (21.0904ms)
+✔ five-wave win and balance (42.2189ms)
+✔ MCP adapter fixture ok (191.4124ms)
+✔ MCP adapter fixture late (152.6517ms)
+✔ MCP adapter fixture offline (157.4789ms)
+✔ MCP adapter fixture manual (154.8997ms)
+ℹ tests 7
+ℹ suites 0
+ℹ pass 7
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1320.2093

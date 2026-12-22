@@ -1,0 +1,61 @@
+{
+  "before": {
+    "lane": "lower",
+    "batchSize": 4,
+    "executeAtTick": 600,
+    "waveId": 1
+  },
+  "metrics": [
+    {
+      "wave": 1,
+      "ms": 12269,
+      "ok": true,
+      "seq": 2
+    }
+  ],
+  "last": {
+    "lane": "lower",
+    "batchSize": 2,
+    "tick": 600
+  },
+  "events": [
+    {
+      "kind": "計畫",
+      "text": "看準火力。9 秒後放下路 4 隻。",
+      "seq": 6,
+      "tick": 600
+    },
+    {
+      "kind": "通訊",
+      "text": "閘門就緒，下一批可改路。",
+      "seq": 5,
+      "tick": 600,
+      "event": "junction.window"
+    },
+    {
+      "kind": "已執行",
+      "text": "下路已放行 2 隻 · tick 600",
+      "seq": 4,
+      "tick": 600
+    },
+    {
+      "kind": "計畫",
+      "text": "班長確認。21 秒後放下路 2 隻。",
+      "seq": 3,
+      "tick": 197
+    },
+    {
+      "kind": "計畫",
+      "text": "下路先試跑。30 秒後放下路 4 隻。",
+      "seq": 2,
+      "tick": 0
+    },
+    {
+      "kind": "通訊",
+      "text": "我把第一批放下路，幫我在亮點蓋一座塔。",
+      "seq": 1,
+      "tick": 0,
+      "event": "wave.preview"
+    }
+  ]
+}

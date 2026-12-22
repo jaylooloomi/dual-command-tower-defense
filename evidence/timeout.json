@@ -1,0 +1,61 @@
+{
+  "before": {
+    "lane": "lower",
+    "batchSize": 4,
+    "executeAtTick": 280,
+    "waveId": 1
+  },
+  "metrics": [
+    {
+      "wave": 1,
+      "ms": 9030,
+      "ok": false,
+      "seq": 5
+    }
+  ],
+  "last": {
+    "lane": "lower",
+    "batchSize": 4,
+    "tick": 280
+  },
+  "events": [
+    {
+      "kind": "計畫",
+      "text": "看準火力。9 秒後放下路 4 隻。",
+      "seq": 8,
+      "tick": 280
+    },
+    {
+      "kind": "通訊",
+      "text": "閘門就緒，下一批可改路。",
+      "seq": 7,
+      "tick": 280,
+      "event": "junction.window"
+    },
+    {
+      "kind": "已執行",
+      "text": "下路已放行 4 隻 · tick 280",
+      "seq": 6,
+      "tick": 280
+    },
+    {
+      "kind": "計畫",
+      "text": "看準火力。9 秒後放下路 4 隻。",
+      "seq": 5,
+      "tick": 100
+    },
+    {
+      "kind": "通訊",
+      "text": "閘門就緒，下一批可改路。",
+      "seq": 4,
+      "tick": 100,
+      "event": "junction.window"
+    },
+    {
+      "kind": "已執行",
+      "text": "下路已放行 4 隻 · tick 100",
+      "seq": 3,
+      "tick": 100
+    }
+  ]
+}
