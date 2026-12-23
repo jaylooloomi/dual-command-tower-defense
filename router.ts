@@ -39,12 +39,21 @@ export class Router{
  id=''
  closed=false
  metrics:any[]=[]
- constructor(room:Room,adapter?:Adapter){this.room=room;this.adapter=adapter}
+ factory?:()=>Adapter
+ constructor(room:Room,adapter?:Adapter,factory?:()=>Adapter){
+   this.room=room;this.adapter=adapter;this.factory=adapter?undefined:factory
+ }
+ suspend(){
+   this.active?.abort()
+   this.revision=-1
+   this.next=0
+   this.status('規則備援')
+ }
  status(agentStatus:string){Object.assign(this.room.s,{agentStatus})}
  update(){
  const s=this.room.s
  if(this.id!==s.roomId){this.active?.abort();this.next=0;this.revision=-1;this.id=s.roomId;this.status('規則備援')
- if(process.env.GAME_AGENT==='Codex')try{this.adapter=adapters.Codex!()}catch{this.adapter=undefined}}
+ if(this.factory)try{this.adapter=this.factory()}catch{this.adapter=undefined}}
  if(this.closed||!this.adapter||s.manual||s.phase!=='playing'||!s.plan){this.active?.abort();return}
  if(this.active&&this.revision!==s.revision)this.active.abort()
  if(this.active||s.tick<this.next||this.revision===s.revision||s.deadlineTick-s.tick<35||s.guided&&!s.towers.length)return
@@ -55,19 +64,32 @@ export class Router{
  const room=this.room,s=room.s,start=Date.now(),wave=s.wave,seq=s.seq,deadline=s.deadlineTick,rev=s.revision
  const server=facade(room),client=new Client({name:'router',version:'1'})
  const [a,b]=InMemoryTransport.createLinkedPair()
- let ok=false
+ let ok=false,reason='adapter_error'
+ control.signal.addEventListener('abort',()=>{
+   if(this.active===control){this.active=undefined;this.status('規則備援')}
+ },{once:true})
  const timer=setTimeout(()=>control.abort(),Math.min(30000,(deadline-s.tick)*50))
  try{
  await server.connect(a);await client.connect(b)
  const state=JSON.parse((await client.callTool({name:'get_state',arguments:{}})).content[0].text)
- const decision=await this.adapter!.turn(state,control.signal)
+ control.signal.throwIfAborted()
+ const decision=await Promise.race([
+   new Promise<never>((_,reject)=>control.signal.addEventListener('abort',()=>reject(control.signal.reason),{once:true})),
+   this.adapter!.turn(state,control.signal)
+ ])
  if(control.signal.aborted||this.closed||room.s!==s||s.manual||s.tick>=deadline||rev!==s.revision)throw Error('stale')
  const response=await client.callTool({name:'plan_release',arguments:{roomId:s.roomId,commandId:crypto.randomUUID(),basedOnSeq:seq,expiresAtTick:deadline,lane:decision.lane,batchSize:decision.batchSize,waveId:wave,executeAtTick:deadline}})
  ok=JSON.parse(response.content[0].text).ok===true
- }catch{}finally{
- clearTimeout(timer);this.metrics.push({wave,ms:Date.now()-start,ok,seq})
- if(room.s===s){this.status(ok?'Codex 在線':'規則備援');this.next=rev===s.revision?s.tick+40:0}
- this.active=undefined;await Promise.allSettled([client.close(),server.close()])
+ reason=ok?'accepted':'rejected'
+ }catch{
+   if(s.tick>=deadline)reason='expired'
+   else if(control.signal.aborted)reason='cancelled'
+   else if(room.s!==s||rev!==s.revision||s.manual)reason='stale'
+ }finally{
+ clearTimeout(timer);this.metrics.push({wave,ms:Date.now()-start,ok,seq,reason})
+ if(this.active===control&&room.s===s){this.status(ok?'Codex 在線':'規則備援');this.next=rev===s.revision?s.tick+40:0}
+ if(this.active===control)this.active=undefined
+ await Promise.allSettled([client.close(),server.close()])
  }
  }
  close(){this.closed=true;this.active?.abort()}

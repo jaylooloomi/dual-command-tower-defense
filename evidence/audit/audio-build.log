@@ -1,0 +1,63 @@
+> package:win
+> npm run check && node package-win.mjs
+
+
+> check
+> tsc && npm test && npm run build
+
+
+> test
+> node --test *.test.ts
+
+✔ two full batches keep bars clear of pads and one another, ridge=false (33.3443ms)
+✔ two full batches keep bars clear of pads and one another, ridge=true (21.5195ms)
+{ wave: 5, seconds: 314.4, kills: 154, hp: 6 }
+✔ count only executed player changes, including manual control (22.5946ms)
+✔ autonomous gate, change plan and lock released lane (4.6234ms)
+✔ role, replay, duplicate, stale plan, invalid size, takeover (13.6153ms)
+✔ five-wave win and balance (43.2262ms)
+✔ switching control preserves the batch deadline (0.8077ms)
+✔ manual release ends guided waiting, retry retains configured delay (1.8816ms)
+✔ pulse duration survives slow hit and damaged armor takes priority (3.2663ms)
+✔ armor priority follows class then progress even if HP scaling changes (0.7601ms)
+✔ every waypoint upper ridge=false (0.8932ms)
+✔ every waypoint lower ridge=false (0.3237ms)
+✔ every waypoint upper ridge=true (0.234ms)
+✔ every waypoint lower ridge=true (0.1538ms)
+✔ opening tolerates misplaced tower on each map (18.9641ms)
+✔ MCP adapter fixture ok (51.003ms)
+✔ MCP adapter fixture late (13.1238ms)
+✔ MCP adapter fixture offline (17.8642ms)
+✔ MCP adapter fixture manual (16.5193ms)
+✔ suspend releases stalled turn and injected adapter survives retry (60.4038ms)
+✔ offline windows run rules only, reconnect uses current state, expired session closes (17.6587ms)
+✔ socket error leaves other room live and original room resumable (539.929ms)
+✔ every clip fits its own interval and has a non-silent attack and clean tail (25.3798ms)
+✔ shots follow impact position, including missed snapshots, and do not repeat on redraw (1.7153ms)
+ℹ tests 24
+ℹ suites 0
+ℹ pass 24
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 807.5091
+
+> build
+> vite build
+
+vite v6.4.6 building for production...
+transforming...
+✓ 14 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                     2.82 kB │ gzip:   1.49 kB
+dist/assets/index-TVeC-7mB.css      6.55 kB │ gzip:   2.37 kB
+dist/assets/index-CpEpgQIY.js   1,506.38 kB │ gzip: 352.09 kB
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-m
+anualchunks
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 7.01s
+D:\dual-command-tower-defense\DualCommand-Windows-x64.zip 6dbb873d3ed25babd742b73da15b14b9004f4b3ad0ce0b6b578ba4909476a54d

@@ -1,0 +1,19 @@
+{
+    "date":  "2026-12-23T03:44:00.697Z",
+    "sha256":  "27013d36cd6fe71c25c69c73ec132156bd824f2f3f6009f6c5433be223fa7c04",
+    "browser":  "159.0.4402.72",
+    "runtime":  "v24.13.0",
+    "isolated":  true,
+    "speed":  1,
+    "built":  true,
+    "reroutes":  1,
+    "audioBytes":  576044,
+    "offlineForm":  "reference only",
+    "playCmdHttpStatus":  {
+                              "/review.html":  200,
+                              "/":  200,
+                              "/ridge.webp":  200,
+                              "/glacier.webp":  200,
+                              "/combat.wav":  200
+                          }
+}

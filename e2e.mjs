@@ -3,9 +3,9 @@ import {mkdirSync,writeFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
 import {pads} from './geometry.ts'
 const base=process.env.GAME_URL||'http://127.0.0.1:5189'
-const evidence='evidence'
+const evidence=process.env.OUTPUT_DIR||'test-results'
 mkdirSync(evidence,{recursive:true})
-const browser=await chromium.launch({channel:'msedge'})
+const browser=await chromium.launch({channel:process.platform==='win32'?'msedge':undefined})
 const result={date:new Date().toISOString(),base,browser:browser.version(),tests:[],errors:[]}
 const save=()=>writeFileSync(evidence+'/e2e.json',JSON.stringify(result,null,2))
 async function run(mobile){
@@ -142,7 +142,14 @@ async function run(mobile){
     await wait(()=>s.towers.some(t=>t.slot===slot&&t.level===level))
     log('upgrade',{slot,level})
    }
-   await wait(()=>s.phase!=='playing',180000)
+   await wait(()=>s.enemies.some(e=>e.boss&&e.p>.1),180000)
+   await screenshot('boss')
+   assert.equal(await page.inputValue('#volume'),'0')
+   const grayscale=await page.addStyleTag({content:'canvas{filter:grayscale(1)}'})
+   await screenshot('boss-gray')
+   await grayscale.evaluate(el=>el.remove())
+   log('boss',{hp:s.hp})
+   await wait(()=>s.phase!=='playing',60000)
    await screenshot('end')
    log('settlement',{phase:s.phase,hp:s.hp,kills:s.kills,seconds:s.tick/20})
    assert.equal(s.phase,'won')

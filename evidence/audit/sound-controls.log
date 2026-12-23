@@ -1,0 +1,11 @@
+http://127.0.0.1:5199
+
+left-side hit, stereo RMS 360 [ 0.04469109372887378, 0.01799719904412746 ]
+ridge, manual, keyboard, layout passed 360
+left-side hit, stereo RMS 390 [ 0.044758799328424165, 0.0178281490992419 ]
+ridge, manual, keyboard, layout passed 390
+left-side hit, stereo RMS 768 [ 0.044758799328424165, 0.0178281490992419 ]
+ridge, manual, keyboard, layout passed 768
+left-side hit, stereo RMS 1440 [ 0.044758799328424165, 0.0178281490992419 ]
+ridge, manual, keyboard, layout passed 1440
+loss and replay passed

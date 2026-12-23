@@ -1,0 +1,54 @@
+http://127.0.0.1:5199
+
+desktop {"test":"wave","tick":1,"wave":1,"hp":20,"money":180,"kills":0}
+mobile {"test":"wave","tick":1,"wave":1,"hp":20,"money":180,"kills":0}
+desktop {"test":"autonomous plan","tick":3,"wave":1,"plan":{"lane":"lower","batchSize":4,"executeAtTick":103,"waveId":1}}
+mobile {"test":"autonomous plan","tick":2,"wave":1,"plan":{"lane":"lower","batchSize":4,"executeAtTick":102,"waveId":1}}
+desktop {"test":"tutorial waited for tower","tick":110,"wave":1}
+mobile {"test":"tutorial waited for tower","tick":111,"wave":1}
+desktop {"test":"build","tick":118,"wave":1,"slot":0,"type":"gun"}
+desktop {"test":"agent status","tick":218,"wave":1,"status":"規則備援"}
+desktop {"test":"autonomous release","tick":218,"wave":1,"last":{"lane":"lower","batchSize":4,"tick":216},"enemies":4}
+mobile {"test":"agent status","tick":216,"wave":1,"status":"規則備援"}
+mobile {"test":"autonomous release","tick":216,"wave":1,"last":{"lane":"lower","batchSize":4,"tick":215},"enemies":4}
+desktop {"test":"build","tick":228,"wave":1,"slot":1,"type":"blast"}
+mobile {"test":"build","tick":232,"wave":1,"slot":0,"type":"slow"}
+mobile {"test":"tower changed plan","tick":232,"wave":1,"plan":{"lane":"lower","batchSize":5,"executeAtTick":395,"waveId":1}}
+mobile {"test":"player changed plan","tick":236,"wave":1,"plan":{"lane":"upper","batchSize":2,"executeAtTick":395,"waveId":1}}
+mobile {"test":"second batch confirmed","tick":395,"wave":1,"last":{"lane":"upper","batchSize":2,"tick":395}}
+mobile {"test":"layout","tick":407,"wave":1,"width":390,"height":1041}
+mobile {"test":"takeover","tick":413,"wave":1}
+mobile {"test":"restored","tick":420,"wave":1}
+mobile {"test":"resumed","tick":462,"wave":1,"connections":2,"before":420}
+mobile {"test":"rejected","tick":464,"wave":1,"pattern":"過期"}
+mobile {"test":"rejected","tick":466,"wave":1,"pattern":"重複"}
+mobile {"test":"rejected","tick":468,"wave":1,"pattern":"先接管"}
+mobile {"test":"power","tick":483,"wave":1,"lane":"lower"}
+mobile {"test":"TTS toggled twice (audio unverified)","tick":492,"wave":1}
+mobile {"test":"send to resource display mutation + animation frame (ms)","tick":492,"wave":1,"samples":[34],"p95":34}
+desktop {"test":"build","tick":534,"wave":1,"slot":2,"type":"slow"}
+desktop {"test":"wave","tick":736,"wave":2,"hp":20,"money":95,"kills":16}
+desktop {"test":"upgrade","tick":742,"wave":2,"slot":0,"level":2}
+desktop {"test":"upgrade","tick":1102,"wave":2,"slot":1,"level":2}
+desktop {"test":"upgrade","tick":1443,"wave":2,"slot":2,"level":2}
+desktop {"test":"wave","tick":1735,"wave":3,"hp":20,"money":100,"kills":42}
+desktop {"test":"upgrade","tick":2122,"wave":3,"slot":0,"level":3}
+desktop {"test":"upgrade","tick":2823,"wave":3,"slot":1,"level":3}
+desktop {"test":"wave","tick":2974,"wave":4,"hp":20,"money":85,"kills":76}
+desktop {"test":"upgrade","tick":3425,"wave":4,"slot":2,"level":3}
+desktop {"test":"wave","tick":4478,"wave":5,"hp":20,"money":230,"kills":118}
+desktop {"test":"boss","tick":6225,"wave":5,"hp":8}
+desktop {"test":"settlement","tick":6494,"wave":5,"phase":"won","hp":6,"kills":154,"seconds":324.7}
+desktop {"test":"replay","tick":1,"wave":1}
+desktop {"test":"send to resource display mutation + animation frame (ms)","tick":2,"wave":1,"samples":[31,32,29,32,32,29,33,29,27],"p95":33}
+left-side hit, stereo RMS 360 [ 0.04469109372887378, 0.01799719904412746 ]
+ridge, manual, keyboard, layout passed 360
+left-side hit, stereo RMS 390 [ 0.044758799328424165, 0.0178281490992419 ]
+ridge, manual, keyboard, layout passed 390
+left-side hit, stereo RMS 768 [ 0.04469109372887378, 0.01799719904412746 ]
+ridge, manual, keyboard, layout passed 768
+left-side hit, stereo RMS 1440 [ 0.044758799328424165, 0.0178281490992419 ]
+ridge, manual, keyboard, layout passed 1440
+loss and replay passed
+PASS: duplicate tab, seat transfer, frozen export, independent restart
+PASS: export, offline and hosted forms, deduplication, scoring, draft, narrow screen, invalid file

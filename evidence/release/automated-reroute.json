@@ -1,0 +1,17 @@
+[
+  {
+    "width": 1280,
+    "height": 720,
+    "ridge": false,
+    "inputs": 2,
+    "built": true,
+    "rerouted": true,
+    "playerReroutes": 1,
+    "wave": 1,
+    "tick": 111,
+    "ended": false,
+    "phase": "playing",
+    "frames": 83,
+    "p95": 16.799999999999727
+  }
+]

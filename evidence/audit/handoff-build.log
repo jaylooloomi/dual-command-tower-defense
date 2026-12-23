@@ -1,0 +1,70 @@
+
+> package:win
+> npm run check && node package-win.mjs
+
+
+> check
+> tsc && npm test && npm run build
+
+
+> test
+> node --test *.test.ts
+
+✔ two full batches keep bars clear of pads and one another, ridge=false (32.2778ms)
+✔ two full batches keep bars clear of pads and one another, ridge=true (20.844ms)
+{ wave: 5, seconds: 314.4, kills: 154, hp: 6 }
+✔ count only executed player changes, including manual control (23.5675ms)
+✔ a route change followed by takeover is compared with the original batch plan (1.2443ms)
+✔ manual fallback releases only the remaining enemy at the unchanged deadline (6.0994ms)
+✔ autonomous gate, change plan and lock released lane (3.0465ms)
+✔ role, replay, duplicate, stale plan, invalid size, takeover (12.5405ms)
+✔ five-wave win and balance (39.9652ms)
+✔ switching control preserves the batch deadline (0.8924ms)
+✔ manual release ends guided waiting, retry retains configured delay (1.5684ms)
+✔ pulse duration survives slow hit and damaged armor takes priority (3.4773ms)
+✔ slow hit preserves a longer pulse, then extends it when the tower lasts longer (0.7945ms)
+✔ armor priority follows class then progress even if HP scaling changes (0.6545ms)
+✔ every waypoint upper ridge=false (0.5787ms)
+✔ every waypoint lower ridge=false (0.183ms)
+✔ every waypoint upper ridge=true (0.1767ms)
+✔ every waypoint lower ridge=true (0.164ms)
+✔ opening tolerates misplaced tower on each map (22.0725ms)
+✔ injected model stays isolated across replay, GAME_AGENT=undefined (76.945ms)
+✔ injected model stays isolated across replay, GAME_AGENT=Codex (17.8402ms)
+✔ deadline frees a stalled turn and late output cannot replace the new room plan (11.2482ms)
+✔ MCP adapter fixture ok (16.49ms)
+✔ MCP adapter fixture late (14.4302ms)
+✔ MCP adapter fixture offline (15.1758ms)
+✔ MCP adapter fixture manual (15.0131ms)
+✔ suspend releases stalled turn and injected adapter survives retry (68.623ms)
+✔ offline windows run rules only, reconnect uses current state, expired session closes (15.2254ms)
+✔ socket error leaves other room live and original room resumable (666.5379ms)
+✔ every clip fits its own interval and has a non-silent attack and clean tail (25.3656ms)
+✔ shots follow impact position, including missed snapshots, and do not repeat on redraw (1.5646ms)
+ℹ tests 30
+ℹ suites 0
+ℹ pass 30
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 923.9893
+
+> build
+> vite build
+
+vite v6.4.6 building for production...
+transforming...
+✓ 14 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                     3.03 kB │ gzip:   1.61 kB
+dist/assets/index-TVeC-7mB.css      6.55 kB │ gzip:   2.37 kB
+dist/assets/index-C19X3U6y.js   1,506.74 kB │ gzip: 352.31 kB
+
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 6.89s
+D:\dual-command-tower-defense\DualCommand-Windows-x64.zip 27013d36cd6fe71c25c69c73ec132156bd824f2f3f6009f6c5433be223fa7c04

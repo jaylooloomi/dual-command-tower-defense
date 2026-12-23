@@ -1,0 +1,74 @@
+{
+  "date": "2026-12-23T06:23:52.453Z",
+  "browser": "159.0.4402.72",
+  "speed": 1,
+  "automated": true,
+  "mode": "opening",
+  "runs": [
+    {
+      "name": "touch",
+      "sector": "極地中繼站",
+      "width": 360,
+      "height": 740,
+      "touch": true,
+      "checks": [
+        "━ 已放行　上路 × 4　T+102",
+        "首屏觸控建塔與改路、上路脈衝及調電、冷卻鎖定"
+      ],
+      "errors": [],
+      "pass": true
+    },
+    {
+      "name": "chat",
+      "sector": "暮光裂谷",
+      "width": 1440,
+      "height": 900,
+      "touch": false,
+      "checks": [
+        "━ 已放行　上路 × 2　T+101",
+        "鍵盤建塔、文字改路及指定小批量，重整後仍依令放行"
+      ],
+      "errors": [],
+      "pass": true
+    },
+    {
+      "name": "manual",
+      "sector": "暮光裂谷",
+      "width": 390,
+      "height": 844,
+      "touch": true,
+      "checks": [
+        "━ 已放行　上路 × 1　T+44",
+        "減速塔、接管、阻擋超量、重甲優先、手動放行、交還"
+      ],
+      "errors": [],
+      "pass": true
+    },
+    {
+      "name": "retry",
+      "sector": "極地中繼站",
+      "width": 768,
+      "height": 1024,
+      "touch": false,
+      "checks": [
+        "━ 已放行　上路 × 2　T+103",
+        "首波重試、資源重設、取消預覽、減少動態、先減量再改路"
+      ],
+      "errors": [],
+      "pass": true
+    },
+    {
+      "name": "switch",
+      "sector": "暮光裂谷",
+      "width": 1280,
+      "height": 900,
+      "touch": false,
+      "checks": [
+        "━ 已放行　上路 × 4　T+101",
+        "多次更改以最後指令為準，下一批改路不影響已放行敵人"
+      ],
+      "errors": [],
+      "pass": true
+    }
+  ]
+}

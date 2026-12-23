@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>雙路指揮 · 試玩驗收表</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--ice:#69efd3;--dim:#abc2d1;--line:#2b485e}
+body{margin:0;background:linear-gradient(135deg,#0d2539,#07111e 65%) fixed;color:#eef6ff;font:15px/1.55 system-ui,"Microsoft JhengHei",sans-serif}
+main{max-width:1150px;margin:auto;padding:36px 24px}
+nav,header,.toolbar,.row,.device,.cards{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+nav{border-bottom:1px solid var(--line);padding-bottom:18px;justify-content:space-between}
+nav b,.tag{color:var(--ice);font:700 13px monospace;letter-spacing:2px}
+h1,h2,p{margin:0}
+h1{font-size:clamp(24px,4vw,36px);letter-spacing:2px}
+h2{font-size:20px}
+header{justify-content:space-between;margin:24px 0 16px}
+a{color:var(--ice)}
+p,small,label{color:var(--dim)}
+button,.file,select,input,textarea{font:inherit;color:inherit;background:#10273a;border:1px solid #3a6079;border-radius:5px;padding:9px 12px;max-width:100%;min-width:0}
+button,.file{cursor:pointer;font-weight:600}
+button:hover,.file:hover{border-color:var(--ice)}
+:focus-visible,.file:focus-within{outline:2px solid #ffe08c}
+.file{position:relative;background:var(--ice);color:#092b38}
+.file input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
+.cards>div{flex:1;min-width:175px;background:#112b40;padding:16px 20px;border-left:3px solid var(--ice)}
+.cards strong{display:block;font-size:21px;margin-top:4px}
+#notice{min-height:24px;margin:10px 0;color:#ffda91;overflow-wrap:anywhere}
+section{margin:20px 0 34px}
+section>p{margin:6px 0 14px}
+.row{border-top:1px solid var(--line);padding:16px 0;align-items:flex-start}
+.row b{font:700 18px monospace;color:var(--ice);margin-top:11px;width:24px}
+.sample{flex:1.4;min-width:210px}
+.sample select,.device input,.device select,textarea{display:block;width:100%}
+.sample small{display:block;margin-top:6px}
+.device{margin:14px 0;padding:14px;background:#102437}
+.device label{flex:1;min-width:140px}
+.row label{flex:1;min-width:130px}
+.row label select{display:block;width:100%}
+.row label.notes{flex:1.4}
+textarea{height:69px;resize:vertical}
+output{flex:.8;min-width:112px;margin-top:12px;font-weight:bold;color:#ffce86}
+output[data-state="pass"]{color:var(--ice)}
+output[data-state="fail"]{color:#ff9989}
+footer{border-top:1px solid var(--line);padding-top:16px}
+.printonly,.paper{display:none}
+@media(max-width:700px){main{padding:18px 14px}.row label.notes{flex-basis:100%}.row output{flex-basis:100%;margin-top:0}.sample{flex-basis:80%}.device label{min-width:120px}}
+@media print{
+ :root{color-scheme:light}*{color:#111!important;background:white!important}
+ main{padding:0;font-size:10pt}.toolbar,nav,#notice,footer,textarea{display:none}
+ .printonly{display:block;white-space:pre-wrap;overflow-wrap:anywhere}
+ .row,.device{break-inside:avoid;padding:6px 0;gap:6px}
+ .row label,.sample,.device label,output{min-width:0}
+ section+section{break-before:page}select,input{appearance:none;border:0;padding:0}
+ main>p,header h1{display:none}
+ .blank .row,.blank .device,.blank .cards{display:none}
+ .blank .paper{display:block}
+ .paper article{border-top:1.5px solid #333;padding:12px 0;min-height:134px;break-inside:avoid}
+ .paper strong{font-size:13pt}
+ .paper .write{height:31px;border-bottom:1px dotted #777;padding-top:9px}
+ #phone-paper article{min-height:190px}
+ .paper .meta{margin:16px 0 24px;line-height:2.3}
+ h2{font-size:17pt;margin:8px 0}.tag{letter-spacing:1px}.tag:before{content:"雙路指揮　／　"}
+ .printonly{min-height:20px}
+ .row{min-height:92px}
+ .row label.notes{flex:1.5}
+ .row select,.device input{font-size:9pt}
+}
+</style>
+<main>
+<nav><b>◬　DUAL COMMAND　 /　 FIELD TEST</b><small>離線表單　·　資料只保留在本頁，離開前請儲存</small></nav>
+<header><h1>試玩驗收表</h1>
+<div class="toolbar">
+<label class="file">匯入紀錄或草稿<input type="file" id="files" accept=".json,application/json" multiple></label>
+<button id="save">儲存草稿</button><button id="print">列印 / PDF</button>
+</div></header>
+<p>先匯入遊戲匯出的 JSON，再為每列選一場。可分次匯入，草稿包含所有場次和觀察筆記。</p>
+<p id="notice" role="status">尚未匯入。也可直接列印空白表。</p>
+<div class="cards">
+<div>五位新玩家<strong id="blind"></strong></div>
+<div>同一支實體手機<strong id="mobile"></strong></div>
+<div>已載入對局<strong id="count"></strong></div>
+</div>
+<section>
+<div class="tag">01　/　FIRST PLAY</div><h2>新手盲測</h2>
+<p>每人只測首次遊玩。請讀出「請守住核心，建造一座塔，讓下一批敵人改走另一條路」。五人都要記錄，至少四人無額外提示完成兩項才通過。</p>
+<div id="players"></div>
+<div class="paper" id="blind-paper">
+<div class="meta">日期 __________________　遊戲版本 __________________　觀察者代號 ____________<br>沿用內建教學。請勿指示塔位或按鍵。若班長自行改路，不計入玩家完成。</div>
+</div>
+</section>
+<section>
+<div class="tag">02　/　MOBILE</div><h2>手機效能</h2>
+<p>每支手機獨立填一份。正常速度完成三場，每場至少 100 次輸入，幀時間 p95 須低於 34 ms。模擬器請留作練習。</p>
+<div class="device">
+<label>裝置類型<select id="real"><option value="">待確認</option><option>實體手機</option><option>模擬器或電腦</option></select></label>
+<label>型號<input id="model" maxlength="70" placeholder="裝置型號"></label>
+<label>瀏覽器<input id="browser" maxlength="70" placeholder="名稱及版本"></label>
+<label>更新率<input id="hz" maxlength="20" placeholder="例如 60 Hz"></label>
+<label>低電量模式<select id="power"><option value="">待確認</option><option>關</option><option>開</option></select></label>
+</div>
+<div id="phones"></div>
+<div class="paper" id="phone-paper">
+<div class="meta">日期 _________________　型號 ____________________　遊戲版本 ______________<br>
+瀏覽器與版本 ____________________　更新率 __________ Hz　低電量模式　□ 開　□ 關<br>
+每局請匯出 JSON，填入操作數與 p95。記錄第五波血條、音效方向、觸控及發熱。</div>
+</div>
+</section>
+<footer><p>每個場次只能使用一次。草稿可重新匯入空白表，請勿在筆記寫入姓名、聯絡方式或帳號。儲存後若繼續編輯，請再次儲存。</p></footer>
+</main>
+<script>
+const $=id=>document.getElementById(id)
+const rows=[],samples=new Map()
+const device=['real','model','browser','hz','power']
+let dirty=false
+function makeRow(name,phone){
+ const el=document.createElement('div')
+ el.className='row'
+ const field=(title,options)=>'<label>'+title+'<select><option value="">待確認</option>'+options.map(v=>'<option>'+v+'</option>').join('')+'</select></label>'
+ el.innerHTML='<b>'+name+'</b><div class="sample"><select aria-label="'+name+' 的場次"><option value="">選擇對局</option></select><small></small></div>'+
+  (phone?field('機身發熱',['無','溫熱','燙手'])+field('第五波表現',['正常','遮擋或卡頓','未到第五波']):
+  field('確認為新玩家',['是','否'])+field('額外提示',['無','有']))+
+  '<label class="notes">'+(phone?'血條、音效與反應':'卡住位置與觀察')+'<textarea maxlength="400"></textarea><span class="printonly"></span></label><output>待測</output>'
+ $(phone?'phones':'players').append(el)
+ const [sample,a,b,note]=el.querySelectorAll('select,textarea')
+ rows.push({name,phone,el,sample,a,b,note,out:el.querySelector('output')})
+}
+for(const name of 'ABCDE123')makeRow(name,/\d/.test(name))
+for(const {name,phone} of rows){
+ const card=document.createElement('article')
+ card.innerHTML=phone?
+  '<strong>第 '+name+' 局</strong>　□ 勝　□ 敗　　輸入 ______ 次　　p95 ________ ms　　□ 通過　□ 待查'+
+  '<p>第五波　□ 正常　□ 卡頓或遮擋　□ 未到達　　　發熱　□ 無　□ 溫熱　□ 燙手</p>'+
+  '<div class="write">血條與文字</div><div class="write">音效與觸控</div><div class="write">紀錄檔名</div>':
+  '<strong>玩家 '+name+'</strong>　□ 首次遊玩　□ 已建塔　□ 主動改路且放行　□ 需額外提示　□ 獨立完成'+
+  '<div class="write">卡住位置與觀察</div><div class="write">紀錄檔名</div>'
+ $(phone?'phone-paper':'blind-paper').append(card)
+}
+$('blind-paper').insertAdjacentHTML('beforeend','<strong>獨立完成 ______ / 5　　□ 通過　□ 未通過　□ 待補測</strong>')
+$('phone-paper').insertAdjacentHTML('beforeend','<strong>達標 ______ / 3　　□ 通過　□ 未通過　□ 待補測</strong>')
+function eligibility(s){
+ if(!s.sampleId||typeof s.fromStart!=='boolean'||typeof s.automated!=='boolean'||!Number.isInteger(s.firstTick))return '舊格式，請重測'
+ if(s.automated)return '自動測試，僅供參考'
+ if(s.speed!==1)return '非正常速度'
+ if(s.fromStart!==true)return '中途加入，請重測'
+ return ''
+}
+function verdict(row,s,used){
+ if(!s)return ['wait','待測']
+ if(used>1)return ['wait','重複選取']
+ const problem=eligibility(s)
+ if(problem)return ['wait',problem]
+ const a=row.a.value,b=row.b.value
+ if(!row.phone){
+  if(a==='否')return ['wait','需首次遊玩']
+  if(!a||!b)return ['wait','待觀察者確認']
+  if(b==='有')return ['fail','曾提示']
+  return s.built&&s.playerReroutes>0?['pass','獨立完成']:['fail','未完成']
+ }
+ if(!s.ended||!['lost','won'].includes(s.phase))return ['wait','尚未結算']
+ if(s.inputs<100)return ['wait','輸入不足']
+ if(!s.frames||!s.p95)return ['wait','缺幀時間']
+ if($('real').value!=='實體手機'||device.some(id=>!$(id).value.trim()))return ['wait','待確認裝置']
+ if(!a||!b)return ['wait','待觀察']
+ if((s.wave===5)!==(b!=='未到第五波'))return ['wait','請核對波次']
+ if(s.p95>=34)return ['fail','幀時間超標']
+ if(b==='遮擋或卡頓')return ['fail','需檢查畫面']
+ return ['pass',s.wave===5?'通過':'效能通過']
+}
+function refresh(){
+ document.body.classList.toggle('blank',!samples.size&&!values().some(f=>f.value))
+ const chosen=rows.map(r=>r.sample.value)
+ for(const row of rows){
+  const s=samples.get(row.sample.value)
+  row.el.querySelector('small').textContent=s?(row.phone?
+   '第 '+s.wave+' 波 · '+s.inputs+' 次 · p95 '+(s.p95==null?'—':Number(s.p95.toFixed(3))+' ms'):
+   (s.built?'已建塔':'未建塔')+' · 改路 '+(s.playerReroutes??'未知')+' 次'):''
+  row.el.querySelector('.printonly').textContent=row.note.value
+  const [state,text]=verdict(row,s,chosen.filter(v=>v===row.sample.value).length)
+  row.out.dataset.state=state
+  row.out.textContent=text
+ }
+ for(const phone of [false,true]){
+  const group=rows.filter(r=>r.phone===phone)
+  const n=group.filter(r=>r.out.dataset.state==='pass').length
+  const waiting=group.some(r=>r.out.dataset.state==='wait')
+  const missingWave=phone&&n===3&&!group.some(r=>samples.get(r.sample.value)?.wave===5)
+  $(phone?'mobile':'blind').textContent=n+' / '+group.length+'　'+(waiting?'待驗收':missingWave?'待驗第五波':n>=(phone?3:4)?'通過':'未通過')
+ }
+ $('count').textContent=samples.size+' 場'
+}
+function validate(raw){
+ if(!raw||!Number.isInteger(raw.tick)||raw.tick<0||!Number.isInteger(raw.wave)||raw.wave<1||raw.wave>5||
+  !['playing','lost','won'].includes(raw.phase)||raw.ended!==(raw.phase!=='playing')||
+  !['inputs','frames'].every(k=>Number.isSafeInteger(raw[k])&&raw[k]>=0)||
+  typeof raw.built!=='boolean'||typeof raw.ridge!=='boolean'||
+  !(raw.p95===null||Number.isFinite(raw.p95)&&raw.p95>0))throw Error('無法辨認的對局格式')
+ if(raw.sampleId!=null&&(!/^[a-f0-9-]{36}$/i.test(raw.sampleId)||!Number.isInteger(raw.playerReroutes)||raw.playerReroutes<0))throw Error('對局代碼或改路次數錯誤')
+ const fields=['sampleId','tick','wave','phase','ended','inputs','frames','built','ridge','p95','speed','automated','firstTick','fromStart','playerReroutes']
+ return Object.fromEntries(fields.map(k=>[k,raw[k]]))
+}
+function values(){return [...device.map($),...rows.flatMap(r=>[r.sample,r.a,r.b,r.note])]}
+function importData(data){
+ const draft=data?.format==='station-review-1'
+ if(draft&&(samples.size||values().some(f=>f.value)))throw Error('請在新的空白表中開啟草稿，以免覆蓋')
+ const entries=draft?data.samples:data
+ if(!Array.isArray(entries)||!entries.length&&!draft)throw Error('請選擇遊戲匯出的 JSON')
+ const next=new Map(samples)
+ for(const raw of entries){
+  const s=validate(raw)
+  const key=s.sampleId||'old-'+next.size
+  const before=next.get(key)
+  if(!before||!before.ended&&before.tick<=s.tick)next.set(key,s)
+ }
+ if(draft&&(!Array.isArray(data.values)||data.values.length!==values().length||
+    !data.values.every((v,i)=>typeof v==='string'&&v.length<=400&&
+    (rows.some(r=>r.sample===values()[i])?(!v||next.has(v)):
+    values()[i].tagName!=='SELECT'||[...values()[i].options].some(o=>o.value===v)))))throw Error('草稿欄位不完整')
+ samples.clear()
+ for(const [key,s] of next)samples.set(key,s)
+ for(const r of rows){
+  const old=r.sample.value
+  r.sample.length=1
+  let n=0
+  for(const [key,s] of samples){
+   const label='#'+(++n)+' '+key.slice(0,6)+' · '+(s.ridge?'暮光':'極地')+' · '+s.tick+' tick'+(eligibility(s)?' · 參考':'')
+   r.sample.add(new Option(label,key))
+  }
+  r.sample.value=old
+ }
+ if(draft)values().forEach((el,i)=>el.value=data.values[i])
+ dirty=!draft
+ refresh()
+}
+$('files').onchange=async e=>{
+ const errors=[]
+ for(const file of e.target.files){
+  try{
+   if(file.size>2e6)throw Error('檔案過大')
+   importData(JSON.parse(await file.text()))
+  }catch(error){errors.push(file.name+'　'+error.message)}
+ }
+ $('notice').textContent=errors.join(' / ')||'匯入完成。相同對局會合併，標示「參考」者不列入驗收。'
+ e.target.value=''
+}
+document.addEventListener('input',e=>{
+ if(e.target!==$('files')){dirty=true;refresh()}
+})
+$('save').onclick=()=>{
+ const draft={format:'station-review-1',samples:[...samples.values()],values:values().map(f=>f.value)}
+ const link=document.createElement('a')
+ link.href=URL.createObjectURL(new Blob([JSON.stringify(draft,null,2)],{type:'application/json'}))
+ link.download='station-review.json'
+ link.click()
+ setTimeout(()=>URL.revokeObjectURL(link.href),3000)
+ dirty=false
+ $('notice').textContent='已請求下載 station-review.json。請確認下載完成，再關閉本頁。'
+}
+$('print').onclick=()=>window.print()
+window.onbeforeunload=e=>{if(dirty){e.preventDefault();e.returnValue=true}}
+refresh()
+</script>
+</html>

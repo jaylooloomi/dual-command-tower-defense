@@ -1,0 +1,37 @@
+{
+  "date": "2026-12-23T02:24:38.641Z",
+  "baselineFiles": [
+    "server.ts",
+    "room.ts",
+    "geometry.ts",
+    "main.ts",
+    "map.ts",
+    "index.html",
+    "style.css",
+    "package.json",
+    "package-lock.json"
+  ],
+  "steps": [
+    {
+      "build": "current",
+      "sectorControl": true,
+      "started": true,
+      "firstTower": true,
+      "remaining": 120
+    },
+    {
+      "build": "71104b1",
+      "sectorControl": false,
+      "started": true,
+      "firstTower": true,
+      "remaining": 120
+    },
+    {
+      "build": "current-restored",
+      "sectorControl": true,
+      "started": true,
+      "firstTower": true,
+      "remaining": 120
+    }
+  ]
+}

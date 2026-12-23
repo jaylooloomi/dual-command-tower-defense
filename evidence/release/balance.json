@@ -1,0 +1,1938 @@
+[
+  {
+    "ridge": false,
+    "types": [
+      "gun"
+    ],
+    "slots": [
+      0,
+      1,
+      2
+    ],
+    "route": "auto",
+    "phase": "lost",
+    "hp": 0,
+    "kills": 83,
+    "boss": false,
+    "waves": [
+      {
+        "wave": 1,
+        "leaks": 0,
+        "money": 75,
+        "skills": 0
+      },
+      {
+        "wave": 2,
+        "leaks": 0,
+        "money": 260,
+        "skills": 0
+      },
+      {
+        "wave": 3,
+        "leaks": 8,
+        "money": 445,
+        "skills": 2
+      },
+      {
+        "wave": 4,
+        "leaks": 12,
+        "money": 520,
+        "skills": 2
+      }
+    ]
+  },
+  {
+    "ridge": false,
+    "types": [
+      "gun"
+    ],
+    "slots": [
+      0,
+      1,
+      2
+    ],
+    "route": "lower",
+    "phase": "lost",
+    "hp": 0,
+    "kills": 83,
+    "boss": false,
+    "waves": [
+      {
+        "wave": 1,
+        "leaks": 0,
+        "money": 75,
+        "skills": 0
+      },
+      {
+        "wave": 2,
+        "leaks": 0,
+        "money": 260,
+        "skills": 0
+      },
+      {
+        "wave": 3,
+        "leaks": 8,
+        "money": 445,
+        "skills": 2
+      },
+      {
+        "wave": 4,
+        "leaks": 12,
+        "money": 520,
+        "skills": 2
+      }
+    ]
+  },
+  {
+    "ridge": false,
+    "types": [
+      "gun"
+    ],
+    "slots": [
+      0,
+      1,
+      2
+    ],
+    "route": "alternate",
+    "phase": "lost",
+    "hp": 0,
+    "kills": 44,
+    "boss": false,
+    "waves": [
+      {
+        "wave": 1,
+        "leaks": 0,
+        "money": 75,
+        "skills": 0
+      },
+      {
+        "wave": 2,
+        "leaks": 4,
+        "money": 240,
+        "skills": 2
+      },
+      {
+        "wave": 3,
+        "leaks": 16,
+        "money": 270,
+        "skills": 1
+      }
+    ]
+  },
+  {
+    "ridge": false,
+    "types": [
+      "gun",
+      "blast",
+      "slow"
+    ],
+    "slots": [
+      0,
+      1,
+      2
+    ],
+    "route": "auto",
+    "phase": "won",
+    "hp": 6,
+    "kills": 154,
+    "boss": true,
+    "waves": [
+      {
+        "wave": 1,
+        "leaks": 0,
+        "money": 95,
+        "skills": 0
+      },
+      {
+        "wave": 2,
+        "leaks": 0,
+        "money": 100,
+        "skills": 0
+      },
+      {
+        "wave": 3,
+        "leaks": 0,
+        "money": 85,
+        "skills": 1
+      },
+      {
+        "wave": 4,
+        "leaks": 0,
+        "money": 230,
+        "skills": 0
+      },
+      {
+        "wave": 5,
+        "leaks": 14,
+        "money": 410,
+        "skills": 3
+      }
+    ]
+  },
+  {
+    "ridge": false,
+    "types": [
+      "gun",
+      "blast",
+      "slow"
+    ],
+    "slots": [
+      0,
+      1,
+      2
+    ],
+    "route": "lower",
+    "phase": "won",
+    "hp": 10,
+    "kills": 158,
+    "boss": true,
+    "waves": [
+      {
+        "wave": 1,
+        "leaks": 0,
+        "money": 95,
+        "skills": 0
+      },
+      {
+        "wave": 2,
+        "leaks": 0,
+        "money": 100,
+        "skills": 0
+      },
+      {
+        "wave": 3,
+        "leaks": 0,
+        "money": 85,
+        "skills": 1
+      },
+      {
+        "wave": 4,
+        "leaks": 0,
+        "money": 230,
+        "skills": 0
+      },
+      {
+        "wave": 5,
+        "leaks": 10,
+        "money": 430,
+        "skills": 3
+      }
+    ]
+  },
+  {
+    "ridge": false,
+    "types": [
+      "gun",
+      "blast",
+      "slow"
+    ],
+    "slots": [
+      0,
+      1,
+      2
+    ],
+    "route": "alternate",
+    "phase": "lost",
+    "hp": 0,
+    "kills": 51,
+    "boss": false,
+    "waves": [
+      {
+        "wave": 1,
+        "leaks": 0,
+        "money": 95,
+        "skills": 1
+      },
+      {
+        "wave": 2,
+        "leaks": 8,
+        "money": 60,
+        "skills": 2
+      },
+      {
+        "wave": 3,
+        "leaks": 12,
+        "money": 25,
+        "skills": 2
+      }
+    ]
+  },
+  {
+    "ridge": false,
+    "types": [
+      "blast",
+      "gun",
+      "slow"
+    ],
+    "slots": [
+      0,
+      1,
+      2
+    ],
+    "route": "auto",
+    "phase": "won",
+    "hp": 11,
+    "kills": 159,
+    "boss": true,
+    "waves": [
+      {
+        "wave": 1,
+        "leaks": 0,
+        "money": 95,
+        "skills": 0
+      },
+      {
+        "wave": 2,
+        "leaks": 0,
+        "money": 100,
+        "skills": 0
+      },
+      {
+        "wave": 3,
+        "leaks": 0,
+        "money": 85,
+        "skills": 0
+      },
+      {
+        "wave": 4,
+        "leaks": 0,
+        "money": 230,
+        "skills": 0
+      },
+      {
+        "wave": 5,
+        "leaks": 9,
+        "money": 435,
+        "skills": 3
+      }
+    ]
+  },
+  {
+    "ridge": false,
+    "types": [
+      "blast",
+      "gun",
+      "slow"
+    ],
+    "slots": [
+      0,
+      1,
+      2
+    ],
+    "route": "lower",
+    "phase": "won",
+    "hp": 13,
+    "kills": 161,
+    "boss": true,
+    "waves": [
+      {
+        "wave": 1,
+        "leaks": 0,
+        "money": 95,
+        "skills": 0
+      },
+      {
+        "wave": 2,
+        "leaks": 0,
+        "money": 100,
+        "skills": 0
+      },
+      {
+        "wave": 3,
+        "leaks": 0,
+        "money": 85,
+        "skills": 0
+      },
+      {
+        "wave": 4,
+        "leaks": 0,
+        "money": 230,
+        "skills": 0
+      },
+      {
+        "wave": 5,
+        "leaks": 7,
+        "money": 445,
+        "skills": 3
+      }
+    ]
+  },
+  {
+    "ridge": false,
+    "types": [
+      "blast",
+      "gun",
+      "slow"
+    ],
+    "slots": [
+      0,
+      1,
+      2
+    ],
+    "route": "alternate",
+    "phase": "lost",
+    "hp": 0,
+    "kills": 41,
+    "boss": false,
+    "waves": [
+      {
+        "wave": 1,
+        "leaks": 0,
+        "money": 95,
+        "skills": 1
+      },
+      {
+        "wave": 2,
+        "leaks": 12,
+        "money": 100,
+        "skills": 2
+      },
+      {
+        "wave": 3,
+        "leaks": 8,
+        "money": 95,
+        "skills": 1
+      }
+    ]
+  },
+  {
+    "ridge": false,
+    "types": [
+      "gun",
+      "slow",
+      "blast"
+    ],
+    "slots": [
+      0,
+      1,
+      2
+    ],
+    "route": "auto",
+    "phase": "won",
+    "hp": 5,
+    "kills": 153,
+    "boss": true,
+    "waves": [
+      {
+        "wave": 1,
+        "leaks": 0,
+        "money": 95,
+        "skills": 0
+      },
+      {
+        "wave": 2,
+        "leaks": 0,
+        "money": 100,
+        "skills": 0
+      },
+      {
+        "wave": 3,
+        "leaks": 1,
+        "money": 80,
+        "skills": 1
+      },
+      {
+        "wave": 4,
+        "leaks": 1,
+        "money": 220,
+        "skills": 2
+      },
+      {
+        "wave": 5,
+        "leaks": 13,
+        "money": 405,
+        "skills": 3
+      }
+    ]
+  },
+  {
+    "ridge": false,
+    "types": [
+      "gun",
+      "slow",
+      "blast"
+    ],
+    "slots": [
+      0,
+      1,
+      2
+    ],
+    "route": "lower",
+    "phase": "won",
+    "hp": 7,
+    "kills": 155,
+    "boss": true,
+    "waves": [
+      {
+        "wave": 1,
+        "leaks": 0,
+        "money": 95,
+        "skills": 0
+      },
+      {
+        "wave": 2,
+        "leaks": 0,
+        "money": 100,
+        "skills": 0
+      },
+      {
+        "wave": 3,
+        "leaks": 1,
+        "money": 80,
+        "skills": 1
+      },
+      {
+        "wave": 4,
+        "leaks": 1,
+        "money": 220,
+        "skills": 2
+      },
+      {
+        "wave": 5,
+        "leaks": 11,
+        "money": 415,
+        "skills": 3
+      }
+    ]
+  },
+  {
+    "ridge": false,
+    "types": [
+      "gun",
+      "slow",
+      "blast"
+    ],
+    "slots": [
+      0,
+      1,
+      2
+    ],
+    "route": "alternate",
+    "phase": "lost",
+    "hp": 0,
+    "kills": 50,
+    "boss": false,
+    "waves": [
+      {
+        "wave": 1,
+        "leaks": 2,
+        "money": 85,
+        "skills": 1
+      },
+      {
+        "wave": 2,
+        "leaks": 6,
+        "money": 60,
+        "skills": 1
+      },
+      {
+        "wave": 3,
+        "leaks": 12,
+        "money": 20,
+        "skills": 2
+      }
+    ]
+  },
+  {
+    "ridge": false,
+    "types": [
+      "slow",
+      "blast",
+      "gun"
+    ],
+    "slots": [
+      0,
+      1,
+      2
+    ],
+    "route": "auto",
+    "phase": "won",
+    "hp": 15,
+    "kills": 163,
+    "boss": true,
+    "waves": [
+      {
+        "wave": 1,
+        "leaks": 0,
+        "money": 95,
+        "skills": 0
+      },
+      {
+        "wave": 2,
+        "leaks": 0,
+        "money": 100,
+        "skills": 0
+      },
+      {
+        "wave": 3,
+        "leaks": 0,
+        "money": 85,
+        "skills": 1
+      },
+      {
+        "wave": 4,
+        "leaks": 0,
+        "money": 230,
+        "skills": 0
+      },
+      {
+        "wave": 5,
+        "leaks": 5,
+        "money": 455,
+        "skills": 2
+      }
+    ]
+  },
+  {
+    "ridge": false,
+    "types": [
+      "slow",
+      "blast",
+      "gun"
+    ],
+    "slots": [
+      0,
+      1,
+      2
+    ],
+    "route": "lower",
+    "phase": "won",
+    "hp": 19,
+    "kills": 167,
+    "boss": true,
+    "waves": [
+      {
+        "wave": 1,
+        "leaks": 0,
+        "money": 95,
+        "skills": 0
+      },
+      {
+        "wave": 2,
+        "leaks": 0,
+        "money": 100,
+        "skills": 0
+      },
+      {
+        "wave": 3,
+        "leaks": 0,
+        "money": 85,
+        "skills": 1
+      },
+      {
+        "wave": 4,
+        "leaks": 0,
+        "money": 230,
+        "skills": 0
+      },
+      {
+        "wave": 5,
+        "leaks": 1,
+        "money": 475,
+        "skills": 3
+      }
+    ]
+  },
+  {
+    "ridge": false,
+    "types": [
+      "slow",
+      "blast",
+      "gun"
+    ],
+    "slots": [
+      0,
+      1,
+      2
+    ],
+    "route": "alternate",
+    "phase": "lost",
+    "hp": 0,
+    "kills": 42,
+    "boss": false,
+    "waves": [
+      {
+        "wave": 1,
+        "leaks": 0,
+        "money": 95,
+        "skills": 1
+      },
+      {
+        "wave": 2,
+        "leaks": 12,
+        "money": 100,
+        "skills": 2
+      },
+      {
+        "wave": 3,
+        "leaks": 8,
+        "money": 100,
+        "skills": 1
+      }
+    ]
+  },
+  {
+    "ridge": false,
+    "types": [
+      "gun",
+      "blast",
+      "gun"
+    ],
+    "slots": [
+      0,
+      1,
+      2
+    ],
+    "route": "auto",
+    "phase": "won",
+    "hp": 14,
+    "kills": 162,
+    "boss": true,
+    "waves": [
+      {
+        "wave": 1,
+        "leaks": 0,
+        "money": 105,
+        "skills": 0
+      },
+      {
+        "wave": 2,
+        "leaks": 0,
+        "money": 110,
+        "skills": 0
+      },
+      {
+        "wave": 3,
+        "leaks": 0,
+        "money": 95,
+        "skills": 0
+      },
+      {
+        "wave": 4,
+        "leaks": 0,
+        "money": 240,
+        "skills": 0
+      },
+      {
+        "wave": 5,
+        "leaks": 6,
+        "money": 460,
+        "skills": 2
+      }
+    ]
+  },
+  {
+    "ridge": false,
+    "types": [
+      "gun",
+      "blast",
+      "gun"
+    ],
+    "slots": [
+      0,
+      1,
+      2
+    ],
+    "route": "lower",
+    "phase": "won",
+    "hp": 18,
+    "kills": 166,
+    "boss": true,
+    "waves": [
+      {
+        "wave": 1,
+        "leaks": 0,
+        "money": 105,
+        "skills": 0
+      },
+      {
+        "wave": 2,
+        "leaks": 0,
+        "money": 110,
+        "skills": 0
+      },
+      {
+        "wave": 3,
+        "leaks": 0,
+        "money": 95,
+        "skills": 0
+      },
+      {
+        "wave": 4,
+        "leaks": 0,
+        "money": 240,
+        "skills": 0
+      },
+      {
+        "wave": 5,
+        "leaks": 2,
+        "money": 480,
+        "skills": 3
+      }
+    ]
+  },
+  {
+    "ridge": false,
+    "types": [
+      "gun",
+      "blast",
+      "gun"
+    ],
+    "slots": [
+      0,
+      1,
+      2
+    ],
+    "route": "alternate",
+    "phase": "lost",
+    "hp": 0,
+    "kills": 53,
+    "boss": false,
+    "waves": [
+      {
+        "wave": 1,
+        "leaks": 0,
+        "money": 105,
+        "skills": 1
+      },
+      {
+        "wave": 2,
+        "leaks": 7,
+        "money": 75,
+        "skills": 2
+      },
+      {
+        "wave": 3,
+        "leaks": 13,
+        "money": 45,
+        "skills": 2
+      }
+    ]
+  },
+  {
+    "ridge": true,
+    "types": [
+      "gun"
+    ],
+    "slots": [
+      0,
+      1,
+      2
+    ],
+    "route": "auto",
+    "phase": "lost",
+    "hp": 0,
+    "kills": 83,
+    "boss": false,
+    "waves": [
+      {
+        "wave": 1,
+        "leaks": 0,
+        "money": 75,
+        "skills": 0
+      },
+      {
+        "wave": 2,
+        "leaks": 0,
+        "money": 260,
+        "skills": 0
+      },
+      {
+        "wave": 3,
+        "leaks": 8,
+        "money": 445,
+        "skills": 2
+      },
+      {
+        "wave": 4,
+        "leaks": 12,
+        "money": 520,
+        "skills": 2
+      }
+    ]
+  },
+  {
+    "ridge": true,
+    "types": [
+      "gun"
+    ],
+    "slots": [
+      0,
+      1,
+      2
+    ],
+    "route": "lower",
+    "phase": "lost",
+    "hp": 0,
+    "kills": 83,
+    "boss": false,
+    "waves": [
+      {
+        "wave": 1,
+        "leaks": 0,
+        "money": 75,
+        "skills": 0
+      },
+      {
+        "wave": 2,
+        "leaks": 0,
+        "money": 260,
+        "skills": 0
+      },
+      {
+        "wave": 3,
+        "leaks": 8,
+        "money": 445,
+        "skills": 2
+      },
+      {
+        "wave": 4,
+        "leaks": 12,
+        "money": 520,
+        "skills": 2
+      }
+    ]
+  },
+  {
+    "ridge": true,
+    "types": [
+      "gun"
+    ],
+    "slots": [
+      0,
+      1,
+      2
+    ],
+    "route": "alternate",
+    "phase": "lost",
+    "hp": 0,
+    "kills": 44,
+    "boss": false,
+    "waves": [
+      {
+        "wave": 1,
+        "leaks": 0,
+        "money": 75,
+        "skills": 0
+      },
+      {
+        "wave": 2,
+        "leaks": 4,
+        "money": 240,
+        "skills": 2
+      },
+      {
+        "wave": 3,
+        "leaks": 16,
+        "money": 270,
+        "skills": 1
+      }
+    ]
+  },
+  {
+    "ridge": true,
+    "types": [
+      "gun",
+      "blast",
+      "slow"
+    ],
+    "slots": [
+      0,
+      1,
+      2
+    ],
+    "route": "auto",
+    "phase": "lost",
+    "hp": 0,
+    "kills": 148,
+    "boss": true,
+    "waves": [
+      {
+        "wave": 1,
+        "leaks": 0,
+        "money": 95,
+        "skills": 0
+      },
+      {
+        "wave": 2,
+        "leaks": 0,
+        "money": 100,
+        "skills": 0
+      },
+      {
+        "wave": 3,
+        "leaks": 1,
+        "money": 80,
+        "skills": 1
+      },
+      {
+        "wave": 4,
+        "leaks": 0,
+        "money": 225,
+        "skills": 2
+      },
+      {
+        "wave": 5,
+        "leaks": 19,
+        "money": 380,
+        "skills": 3
+      }
+    ]
+  },
+  {
+    "ridge": true,
+    "types": [
+      "gun",
+      "blast",
+      "slow"
+    ],
+    "slots": [
+      0,
+      1,
+      2
+    ],
+    "route": "lower",
+    "phase": "won",
+    "hp": 5,
+    "kills": 153,
+    "boss": true,
+    "waves": [
+      {
+        "wave": 1,
+        "leaks": 0,
+        "money": 95,
+        "skills": 0
+      },
+      {
+        "wave": 2,
+        "leaks": 0,
+        "money": 100,
+        "skills": 0
+      },
+      {
+        "wave": 3,
+        "leaks": 1,
+        "money": 80,
+        "skills": 1
+      },
+      {
+        "wave": 4,
+        "leaks": 0,
+        "money": 225,
+        "skills": 2
+      },
+      {
+        "wave": 5,
+        "leaks": 14,
+        "money": 405,
+        "skills": 3
+      }
+    ]
+  },
+  {
+    "ridge": true,
+    "types": [
+      "gun",
+      "blast",
+      "slow"
+    ],
+    "slots": [
+      0,
+      1,
+      2
+    ],
+    "route": "alternate",
+    "phase": "lost",
+    "hp": 0,
+    "kills": 51,
+    "boss": false,
+    "waves": [
+      {
+        "wave": 1,
+        "leaks": 0,
+        "money": 95,
+        "skills": 1
+      },
+      {
+        "wave": 2,
+        "leaks": 8,
+        "money": 60,
+        "skills": 2
+      },
+      {
+        "wave": 3,
+        "leaks": 12,
+        "money": 25,
+        "skills": 2
+      }
+    ]
+  },
+  {
+    "ridge": true,
+    "types": [
+      "blast",
+      "gun",
+      "slow"
+    ],
+    "slots": [
+      0,
+      1,
+      2
+    ],
+    "route": "auto",
+    "phase": "won",
+    "hp": 4,
+    "kills": 152,
+    "boss": true,
+    "waves": [
+      {
+        "wave": 1,
+        "leaks": 0,
+        "money": 95,
+        "skills": 0
+      },
+      {
+        "wave": 2,
+        "leaks": 0,
+        "money": 100,
+        "skills": 0
+      },
+      {
+        "wave": 3,
+        "leaks": 0,
+        "money": 85,
+        "skills": 1
+      },
+      {
+        "wave": 4,
+        "leaks": 0,
+        "money": 230,
+        "skills": 0
+      },
+      {
+        "wave": 5,
+        "leaks": 16,
+        "money": 400,
+        "skills": 3
+      }
+    ]
+  },
+  {
+    "ridge": true,
+    "types": [
+      "blast",
+      "gun",
+      "slow"
+    ],
+    "slots": [
+      0,
+      1,
+      2
+    ],
+    "route": "lower",
+    "phase": "won",
+    "hp": 7,
+    "kills": 155,
+    "boss": true,
+    "waves": [
+      {
+        "wave": 1,
+        "leaks": 0,
+        "money": 95,
+        "skills": 0
+      },
+      {
+        "wave": 2,
+        "leaks": 0,
+        "money": 100,
+        "skills": 0
+      },
+      {
+        "wave": 3,
+        "leaks": 0,
+        "money": 85,
+        "skills": 1
+      },
+      {
+        "wave": 4,
+        "leaks": 0,
+        "money": 230,
+        "skills": 0
+      },
+      {
+        "wave": 5,
+        "leaks": 13,
+        "money": 415,
+        "skills": 3
+      }
+    ]
+  },
+  {
+    "ridge": true,
+    "types": [
+      "blast",
+      "gun",
+      "slow"
+    ],
+    "slots": [
+      0,
+      1,
+      2
+    ],
+    "route": "alternate",
+    "phase": "lost",
+    "hp": 0,
+    "kills": 40,
+    "boss": false,
+    "waves": [
+      {
+        "wave": 1,
+        "leaks": 0,
+        "money": 95,
+        "skills": 1
+      },
+      {
+        "wave": 2,
+        "leaks": 12,
+        "money": 100,
+        "skills": 2
+      },
+      {
+        "wave": 3,
+        "leaks": 8,
+        "money": 90,
+        "skills": 1
+      }
+    ]
+  },
+  {
+    "ridge": true,
+    "types": [
+      "gun",
+      "slow",
+      "blast"
+    ],
+    "slots": [
+      0,
+      1,
+      2
+    ],
+    "route": "auto",
+    "phase": "won",
+    "hp": 3,
+    "kills": 151,
+    "boss": true,
+    "waves": [
+      {
+        "wave": 1,
+        "leaks": 0,
+        "money": 95,
+        "skills": 0
+      },
+      {
+        "wave": 2,
+        "leaks": 0,
+        "money": 100,
+        "skills": 0
+      },
+      {
+        "wave": 3,
+        "leaks": 1,
+        "money": 80,
+        "skills": 1
+      },
+      {
+        "wave": 4,
+        "leaks": 1,
+        "money": 220,
+        "skills": 2
+      },
+      {
+        "wave": 5,
+        "leaks": 15,
+        "money": 395,
+        "skills": 3
+      }
+    ]
+  },
+  {
+    "ridge": true,
+    "types": [
+      "gun",
+      "slow",
+      "blast"
+    ],
+    "slots": [
+      0,
+      1,
+      2
+    ],
+    "route": "lower",
+    "phase": "won",
+    "hp": 10,
+    "kills": 158,
+    "boss": true,
+    "waves": [
+      {
+        "wave": 1,
+        "leaks": 0,
+        "money": 95,
+        "skills": 0
+      },
+      {
+        "wave": 2,
+        "leaks": 0,
+        "money": 100,
+        "skills": 0
+      },
+      {
+        "wave": 3,
+        "leaks": 1,
+        "money": 80,
+        "skills": 1
+      },
+      {
+        "wave": 4,
+        "leaks": 1,
+        "money": 220,
+        "skills": 2
+      },
+      {
+        "wave": 5,
+        "leaks": 8,
+        "money": 430,
+        "skills": 2
+      }
+    ]
+  },
+  {
+    "ridge": true,
+    "types": [
+      "gun",
+      "slow",
+      "blast"
+    ],
+    "slots": [
+      0,
+      1,
+      2
+    ],
+    "route": "alternate",
+    "phase": "lost",
+    "hp": 0,
+    "kills": 47,
+    "boss": false,
+    "waves": [
+      {
+        "wave": 1,
+        "leaks": 2,
+        "money": 85,
+        "skills": 1
+      },
+      {
+        "wave": 2,
+        "leaks": 7,
+        "money": 55,
+        "skills": 1
+      },
+      {
+        "wave": 3,
+        "leaks": 11,
+        "money": 5,
+        "skills": 2
+      }
+    ]
+  },
+  {
+    "ridge": true,
+    "types": [
+      "slow",
+      "blast",
+      "gun"
+    ],
+    "slots": [
+      0,
+      1,
+      2
+    ],
+    "route": "auto",
+    "phase": "won",
+    "hp": 14,
+    "kills": 162,
+    "boss": true,
+    "waves": [
+      {
+        "wave": 1,
+        "leaks": 0,
+        "money": 95,
+        "skills": 0
+      },
+      {
+        "wave": 2,
+        "leaks": 0,
+        "money": 100,
+        "skills": 0
+      },
+      {
+        "wave": 3,
+        "leaks": 0,
+        "money": 85,
+        "skills": 0
+      },
+      {
+        "wave": 4,
+        "leaks": 0,
+        "money": 230,
+        "skills": 0
+      },
+      {
+        "wave": 5,
+        "leaks": 6,
+        "money": 450,
+        "skills": 2
+      }
+    ]
+  },
+  {
+    "ridge": true,
+    "types": [
+      "slow",
+      "blast",
+      "gun"
+    ],
+    "slots": [
+      0,
+      1,
+      2
+    ],
+    "route": "lower",
+    "phase": "won",
+    "hp": 18,
+    "kills": 166,
+    "boss": true,
+    "waves": [
+      {
+        "wave": 1,
+        "leaks": 0,
+        "money": 95,
+        "skills": 0
+      },
+      {
+        "wave": 2,
+        "leaks": 0,
+        "money": 100,
+        "skills": 0
+      },
+      {
+        "wave": 3,
+        "leaks": 0,
+        "money": 85,
+        "skills": 0
+      },
+      {
+        "wave": 4,
+        "leaks": 0,
+        "money": 230,
+        "skills": 0
+      },
+      {
+        "wave": 5,
+        "leaks": 2,
+        "money": 470,
+        "skills": 2
+      }
+    ]
+  },
+  {
+    "ridge": true,
+    "types": [
+      "slow",
+      "blast",
+      "gun"
+    ],
+    "slots": [
+      0,
+      1,
+      2
+    ],
+    "route": "alternate",
+    "phase": "lost",
+    "hp": 0,
+    "kills": 42,
+    "boss": false,
+    "waves": [
+      {
+        "wave": 1,
+        "leaks": 0,
+        "money": 95,
+        "skills": 1
+      },
+      {
+        "wave": 2,
+        "leaks": 12,
+        "money": 100,
+        "skills": 2
+      },
+      {
+        "wave": 3,
+        "leaks": 8,
+        "money": 100,
+        "skills": 1
+      }
+    ]
+  },
+  {
+    "ridge": true,
+    "types": [
+      "gun",
+      "blast",
+      "gun"
+    ],
+    "slots": [
+      0,
+      1,
+      2
+    ],
+    "route": "auto",
+    "phase": "won",
+    "hp": 9,
+    "kills": 157,
+    "boss": true,
+    "waves": [
+      {
+        "wave": 1,
+        "leaks": 0,
+        "money": 105,
+        "skills": 0
+      },
+      {
+        "wave": 2,
+        "leaks": 0,
+        "money": 110,
+        "skills": 0
+      },
+      {
+        "wave": 3,
+        "leaks": 0,
+        "money": 95,
+        "skills": 0
+      },
+      {
+        "wave": 4,
+        "leaks": 0,
+        "money": 240,
+        "skills": 0
+      },
+      {
+        "wave": 5,
+        "leaks": 11,
+        "money": 435,
+        "skills": 3
+      }
+    ]
+  },
+  {
+    "ridge": true,
+    "types": [
+      "gun",
+      "blast",
+      "gun"
+    ],
+    "slots": [
+      0,
+      1,
+      2
+    ],
+    "route": "lower",
+    "phase": "won",
+    "hp": 18,
+    "kills": 166,
+    "boss": true,
+    "waves": [
+      {
+        "wave": 1,
+        "leaks": 0,
+        "money": 105,
+        "skills": 0
+      },
+      {
+        "wave": 2,
+        "leaks": 0,
+        "money": 110,
+        "skills": 0
+      },
+      {
+        "wave": 3,
+        "leaks": 0,
+        "money": 95,
+        "skills": 0
+      },
+      {
+        "wave": 4,
+        "leaks": 0,
+        "money": 240,
+        "skills": 0
+      },
+      {
+        "wave": 5,
+        "leaks": 2,
+        "money": 480,
+        "skills": 3
+      }
+    ]
+  },
+  {
+    "ridge": true,
+    "types": [
+      "gun",
+      "blast",
+      "gun"
+    ],
+    "slots": [
+      0,
+      1,
+      2
+    ],
+    "route": "alternate",
+    "phase": "lost",
+    "hp": 0,
+    "kills": 53,
+    "boss": false,
+    "waves": [
+      {
+        "wave": 1,
+        "leaks": 0,
+        "money": 105,
+        "skills": 1
+      },
+      {
+        "wave": 2,
+        "leaks": 7,
+        "money": 75,
+        "skills": 2
+      },
+      {
+        "wave": 3,
+        "leaks": 13,
+        "money": 45,
+        "skills": 2
+      }
+    ]
+  },
+  {
+    "ridge": false,
+    "types": [
+      "gun",
+      "gun",
+      "blast",
+      "blast"
+    ],
+    "slots": [
+      0,
+      6,
+      2,
+      4
+    ],
+    "route": "alternate",
+    "phase": "won",
+    "hp": 3,
+    "kills": 151,
+    "boss": true,
+    "waves": [
+      {
+        "wave": 1,
+        "leaks": 0,
+        "money": 105,
+        "skills": 0
+      },
+      {
+        "wave": 2,
+        "leaks": 0,
+        "money": 80,
+        "skills": 1
+      },
+      {
+        "wave": 3,
+        "leaks": 2,
+        "money": 175,
+        "skills": 2
+      },
+      {
+        "wave": 4,
+        "leaks": 3,
+        "money": 65,
+        "skills": 2
+      },
+      {
+        "wave": 5,
+        "leaks": 12,
+        "money": 135,
+        "skills": 3
+      }
+    ]
+  },
+  {
+    "ridge": false,
+    "types": [
+      "slow",
+      "blast",
+      "gun",
+      "blast",
+      "gun",
+      "slow"
+    ],
+    "slots": [
+      0,
+      1,
+      2,
+      3,
+      6,
+      7
+    ],
+    "route": "alternate",
+    "phase": "lost",
+    "hp": 0,
+    "kills": 108,
+    "boss": false,
+    "waves": [
+      {
+        "wave": 1,
+        "leaks": 0,
+        "money": 95,
+        "skills": 1
+      },
+      {
+        "wave": 2,
+        "leaks": 2,
+        "money": 120,
+        "skills": 1
+      },
+      {
+        "wave": 3,
+        "leaks": 9,
+        "money": 110,
+        "skills": 2
+      },
+      {
+        "wave": 4,
+        "leaks": 6,
+        "money": 105,
+        "skills": 2
+      },
+      {
+        "wave": 5,
+        "leaks": 3,
+        "money": 20,
+        "skills": 1
+      }
+    ]
+  },
+  {
+    "ridge": false,
+    "types": [
+      "slow",
+      "blast",
+      "gun",
+      "blast",
+      "gun",
+      "slow"
+    ],
+    "slots": [
+      0,
+      2,
+      6,
+      7,
+      3,
+      1
+    ],
+    "route": "alternate",
+    "phase": "lost",
+    "hp": 0,
+    "kills": 84,
+    "boss": false,
+    "waves": [
+      {
+        "wave": 1,
+        "leaks": 0,
+        "money": 95,
+        "skills": 1
+      },
+      {
+        "wave": 2,
+        "leaks": 0,
+        "money": 60,
+        "skills": 1
+      },
+      {
+        "wave": 3,
+        "leaks": 10,
+        "money": 115,
+        "skills": 2
+      },
+      {
+        "wave": 4,
+        "leaks": 10,
+        "money": 25,
+        "skills": 2
+      }
+    ]
+  },
+  {
+    "ridge": true,
+    "types": [
+      "gun",
+      "gun",
+      "blast",
+      "blast"
+    ],
+    "slots": [
+      0,
+      6,
+      2,
+      4
+    ],
+    "route": "alternate",
+    "phase": "won",
+    "hp": 2,
+    "kills": 150,
+    "boss": true,
+    "waves": [
+      {
+        "wave": 1,
+        "leaks": 0,
+        "money": 105,
+        "skills": 0
+      },
+      {
+        "wave": 2,
+        "leaks": 0,
+        "money": 80,
+        "skills": 1
+      },
+      {
+        "wave": 3,
+        "leaks": 0,
+        "money": 65,
+        "skills": 2
+      },
+      {
+        "wave": 4,
+        "leaks": 6,
+        "money": 60,
+        "skills": 2
+      },
+      {
+        "wave": 5,
+        "leaks": 12,
+        "money": 130,
+        "skills": 3
+      }
+    ]
+  },
+  {
+    "ridge": true,
+    "types": [
+      "slow",
+      "blast",
+      "gun",
+      "blast",
+      "gun",
+      "slow"
+    ],
+    "slots": [
+      0,
+      1,
+      2,
+      3,
+      6,
+      7
+    ],
+    "route": "alternate",
+    "phase": "lost",
+    "hp": 0,
+    "kills": 74,
+    "boss": false,
+    "waves": [
+      {
+        "wave": 1,
+        "leaks": 0,
+        "money": 95,
+        "skills": 1
+      },
+      {
+        "wave": 2,
+        "leaks": 4,
+        "money": 110,
+        "skills": 1
+      },
+      {
+        "wave": 3,
+        "leaks": 10,
+        "money": 95,
+        "skills": 2
+      },
+      {
+        "wave": 4,
+        "leaks": 6,
+        "money": 35,
+        "skills": 1
+      }
+    ]
+  },
+  {
+    "ridge": true,
+    "types": [
+      "slow",
+      "blast",
+      "gun",
+      "blast",
+      "gun",
+      "slow"
+    ],
+    "slots": [
+      0,
+      2,
+      6,
+      7,
+      3,
+      1
+    ],
+    "route": "alternate",
+    "phase": "lost",
+    "hp": 0,
+    "kills": 111,
+    "boss": false,
+    "waves": [
+      {
+        "wave": 1,
+        "leaks": 0,
+        "money": 95,
+        "skills": 1
+      },
+      {
+        "wave": 2,
+        "leaks": 0,
+        "money": 60,
+        "skills": 1
+      },
+      {
+        "wave": 3,
+        "leaks": 6,
+        "money": 75,
+        "skills": 2
+      },
+      {
+        "wave": 4,
+        "leaks": 8,
+        "money": 120,
+        "skills": 2
+      },
+      {
+        "wave": 5,
+        "leaks": 6,
+        "money": 35,
+        "skills": 1
+      }
+    ]
+  }
+]

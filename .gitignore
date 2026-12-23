@@ -2,3 +2,7 @@ node_modules/
 dist/
 .env*
 
+test-results/
+station-review*.json
+station-playtest*.json
+DualCommand-Windows-x64.zip

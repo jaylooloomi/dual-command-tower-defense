@@ -1,5 +1,7 @@
+import {vehicle,emplacement,impact} from './combat'
+import {healthBars} from './health'
 import Phaser from 'phaser'
-import {pads,position,routes} from './geometry'
+import {pads,position,routes as original,ridge} from './geometry'
 
 const cyan='#58ffda', ice='#93deff', amber='#ffba49', red='#ff645c', ink='#061420'
 const W=1000,H=640
@@ -65,10 +67,18 @@ function pen(c:C){
   }
   return {path,poly,box,label}
 }
-function terrain(mobile=false){
+function terrain(mobile=false, glacier?:HTMLImageElement,second=false){
+  const routes=second?ridge:original
   const surface=document.createElement('canvas');surface.width=W;surface.height=H
   const c=surface.getContext('2d')!
-  relief(c)
+  if(glacier){
+    c.drawImage(glacier,0,0,W,H)
+    const shade=c.createRadialGradient(500,320,140,500,320,590)
+    shade.addColorStop(0,'#00162920')
+    shade.addColorStop(1,'#000c2070')
+    c.fillStyle=shade
+    c.fillRect(0,0,W,H)
+  }else relief(c)
   const {path,box,label,poly}=pen(c)
   c.lineJoin='round'
   for(const road of [[[0,330],[198,330]],routes.upper,routes.lower]){
@@ -145,10 +155,13 @@ function terrain(mobile=false){
   return surface
 }
 function render(c:C,bg:HTMLCanvasElement,s:any,sel:any,ms:number){
+  const routes=s.ridge?ridge:original
+  const reduced=s.reduced
+  if(reduced)ms=0
   c.drawImage(bg,0,0)
   const {path,box,label,poly}=pen(c)
   const pulse=.5+.5*Math.sin(ms/240)
-  const enemies=(s.enemies||[]).filter((e:any)=>e.p>=0).map((e:any)=>({...e,...position(e.lane,e.p)}))
+  const enemies=(s.enemies||[]).filter((e:any)=>e.p>=0).map((e:any)=>({...e,...position(e.lane,e.p,s.ridge)}))
   c.lineJoin='round'
   const last=s.last
   const next=s.phase==='ready'?'lower':s.plan?.lane
@@ -180,16 +193,28 @@ function render(c:C,bg:HTMLCanvasElement,s:any,sel:any,ms:number){
   c.restore()
   for(const e of enemies){
     const {x,y}=e
-    poly(x+3,y+5,18,6,ink)
-    poly(x,y,16,6,'#8d2636',e.slow>s.tick?ice:red)
-    poly(x,y,10,4,red,'',0);box(x,y,9,5,'#ffdfcf')
-    box(x,y-22,34,6,ink);c.fillStyle=red;c.fillRect(x-16,y-24,32*e.hp/e.max,4)
+    const ahead=position(e.lane,Math.min(1,e.p+.002),s.ridge)
+    vehicle(c,e,Math.atan2(ahead.y-y,ahead.x-x),reduced?0:s.tick)
+  }
+  // Draw all splash and beam effects below every build position.
+  for(const t of s.towers??[]){
+    const {x,y}=pads[t.slot]
+    const color=t.type==='slow'?ice:t.type==='blast'?'#cea7ff':cyan
+    const target=t.hit
+    const age=s.tick-t.shot
+    if(target&&age<10){
+      if(age<3){
+        path([[x,y],[target.x,target.y]],color,5)
+        path([[x,y],[target.x,target.y]],'#ffffff',2)
+      }
+      impact(c,t,age,color,reduced)
+    }
   }
   pads.forEach(({x,y},i)=>{
     const t=s.towers?.find((t:any)=>t.slot===i)
-    const hint=!i&&!s.skip&&!s.towers?.length&&s.wave<=1&&s.tick<600
+    const hint=!i&&s.guided&&!s.manual&&!s.last&&!s.towers?.length
     const color=t?.type==='slow'?ice:t?.type==='blast'?'#cea7ff':cyan
-    if(sel===i)poly(x,y,t?.type==='slow'?165:t?.type==='blast'?145:180,80,'#40ffd522',cyan)
+    if(sel===i)poly(x,y,(t?.type??s.weapon)==='slow'?165:(t?.type??s.weapon)==='blast'?145:180,80,'#40ffd522',cyan)
     if(hint||sel===i)poly(x,y,41+pulse*10,8,'#3affce44',hint?'#ffef9a':cyan)
     poly(x+3,y+6,38,8,ink)
     poly(x,y,35,8,'#254350',hint?'#ffe985':color)
@@ -199,42 +224,51 @@ function render(c:C,bg:HTMLCanvasElement,s:any,sel:any,ms:number){
       c.shadowColor=bright;c.shadowBlur=10;box(x,y,29,6,bright);box(x,y,6,29,bright);c.shadowBlur=0
       return
     }
-    const target=t.hit??enemies.find((e:any)=>e.id===t.target)
-    const firing=target&&s.tick-t.shot<4
-    if(firing){
-      c.shadowColor=color;c.shadowBlur=12
-      path([[x,y],[target.x,target.y]],color,5)
-      poly(target.x,target.y,t.type==='blast'?90:12,20,color+'66',color)
-      for(let j=0;j<7;j++){
-        const a=j*2*Math.PI/7+t.shot,r=12+7*(s.tick-t.shot)
-        box(target.x+Math.cos(a)*r,target.y+Math.sin(a)*r,5,5,'#fffadf')
-      }
-      c.shadowBlur=0
-    }
-    c.save();c.translate(x,y);c.scale(1.12,1.12);c.rotate(target?Math.atan2(target.y-y,target.x-x):i<3?1:-1)
-    poly(0,0,25,8,'#435e73',color)
-    if(t.type==='slow'){
-      for(let j=0;j<6;j++){c.rotate(Math.PI/3);box(20,0,19,7,ink);box(20,0,17,4,ice)}
-      poly(0,0,13,6,ice,'white')
-    }else{
-      for(let dy of t.type==='gun'?[-7,7]:[0]){
-        const h=dy?10:23
-        box(20,dy,49,h+2,ink);box(20,dy,48,h-4,'#d0e8f6');box(37,dy,8,h,color)
-      }
-      box(-7,0,31,38,ink);box(-7,0,25,33,'#bdd5df');box(-7,0,18,26,'#103141')
-      box(-7,0,7,19,color)
-    }
+    const age=s.tick-t.shot
+    const aim=enemies.find((e:any)=>e.id===t.target)??t.hit
+    c.save();c.translate(x,y)
+    emplacement(c,t,color,reduced?10:age,aim?Math.atan2(aim.y-y,aim.x-x):i<3?1:-1)
     c.restore()
     for(let j=0;j<t.level;j++)box(x+(j-(t.level-1)/2)*12,y+32,9,6,color)
   })
-  for(let i=1;i<=95;i++){
+  if(!reduced&&s.coreHit!=null&&s.tick-s.coreHit<12){
+    c.save()
+    c.globalAlpha=(12-s.tick+s.coreHit)/12
+    const flare=c.createRadialGradient(900,330,16,900,330,135)
+    flare.addColorStop(0,'#ff644e99');flare.addColorStop(1,'#ff644e00')
+    c.fillStyle=flare;c.fillRect(765,195,235,270)
+    c.restore()
+  }
+  if(!reduced)for(let i=1;i<=95;i++){
     c.fillStyle='#e4ffff66'
     c.fillRect((i*173.8+ms/32)%W,(i*79+ms/(22+i%25))%H,1+i%3,2)
+  }
+  // Paint after snow and core damage so alerts cannot wash out the health indicators.
+  for(const {enemy:e,x,barY,labelY,w} of healthBars(enemies)){
+    box(x,barY,w,6,ink)
+    c.fillStyle=e.boss?amber:red
+    c.fillRect(x-w/2+1,barY-2,(w-2)*e.hp/e.max,4)
+    if(e.boss){
+      box(x,labelY,w,19,ink)
+      label(x,labelY,'破冰重甲',amber,16)
+    }
   }
 }
 
 export function mount(el:HTMLElement,onPad:(id:number)=>void){
-  const bg=terrain(el.clientWidth<600)
+  let second=false,hover=-1
+  let bg:HTMLCanvasElement
+  const maps=[new Image(),new Image()]
+  function loadSector(){
+    const image=maps[Number(second)]
+    if(!image.src){
+      image.onload=()=>{if(image===maps[Number(second)])loadSector()}
+      image.src=second?'/ridge.webp':'/glacier.webp'
+    }
+    if(image.complete&&image.naturalWidth)bg=terrain(el.clientWidth<600,image,second)
+    else bg=terrain(el.clientWidth<600,undefined,second)
+  }
+  loadSector()
   let state:any={phase:'ready',wave:1,tick:0},selected:any=null
   function nearest(p:Phaser.Input.Pointer){
     return pads.findIndex(({x,y})=>Math.hypot(p.x-x,p.y-y)<58)
@@ -246,15 +280,24 @@ export function mount(el:HTMLElement,onPad:(id:number)=>void){
         if(id>=0)onPad(id)
       })
       this.input.on('pointermove',(p:Phaser.Input.Pointer)=>{
+        hover=nearest(p)
         this.game.canvas.style.cursor=nearest(p)>=0?'pointer':'default'
       })
+      this.input.on('gameout',()=>{hover=-1})
       this.game.events.on(Phaser.Core.Events.POST_RENDER,()=>{
-        render(this.game.canvas.getContext('2d')!,bg,state,selected,performance.now())
+        render(this.game.canvas.getContext('2d')!,bg,state,selected??state.preview??(hover>=0?hover:null),performance.now())
       })
     }
   }
   const game=new Phaser.Game({type:Phaser.CANVAS,width:W,height:H,parent:el,scene:Station,
     banner:false,audio:{noAudio:true},scale:{mode:Phaser.Scale.FIT,autoCenter:Phaser.Scale.CENTER_BOTH}})
   game.canvas?.setAttribute('aria-label','極地中繼站，點選加號建造防禦塔')
-  return (s:any,sel:any)=>{state=s;selected=sel}
+  return (s:any,sel:any)=>{
+    if(!!s.ridge!==second){
+      second=!!s.ridge
+      game.canvas?.setAttribute('aria-label',(second?'暮光裂谷':'極地中繼站')+'，點選加號建造防禦塔')
+      loadSector()
+    }
+    state=s;selected=sel
+  }
 }

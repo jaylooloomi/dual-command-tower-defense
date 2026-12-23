@@ -1,0 +1,70 @@
+{
+  "date": "2026-12-23T06:24:28.005Z",
+  "browser": "159.0.4402.72",
+  "speed": 6,
+  "automated": true,
+  "mode": "campaign",
+  "runs": [
+    {
+      "name": "ice-win",
+      "sector": "極地中繼站",
+      "width": 1440,
+      "height": 900,
+      "touch": false,
+      "checks": [
+        "下路配置 單體塔、範圍塔、減速塔",
+        "三塔升至三級，滿級無法重複扣款",
+        "防守成功 · 擊破 154 隻",
+        "結算生命 6/20",
+        "重玩回到第一波、20 生命及 180 資源"
+      ],
+      "errors": [],
+      "pass": true
+    },
+    {
+      "name": "ridge-win",
+      "sector": "暮光裂谷",
+      "width": 1280,
+      "height": 900,
+      "touch": false,
+      "checks": [
+        "下路配置 減速塔、範圍塔、單體塔",
+        "三塔升至三級，滿級無法重複扣款",
+        "防守成功 · 擊破 162 隻",
+        "結算生命 14/20",
+        "重玩回到第一波、20 生命及 180 資源"
+      ],
+      "errors": [],
+      "pass": true
+    },
+    {
+      "name": "ridge-compare",
+      "sector": "暮光裂谷",
+      "width": 1280,
+      "height": 900,
+      "touch": false,
+      "checks": [
+        "下路配置 單體塔、範圍塔、減速塔",
+        "三塔升至三級，滿級無法重複扣款",
+        "核心失守 · 擊破 148 隻",
+        "結算生命 0/20",
+        "重玩回到第一波、20 生命及 180 資源"
+      ],
+      "errors": [],
+      "pass": true
+    },
+    {
+      "name": "ridge-loss",
+      "sector": "暮光裂谷",
+      "width": 390,
+      "height": 844,
+      "touch": true,
+      "checks": [
+        "核心失守 · 擊破 7 隻",
+        "重玩回到第一波、20 生命及 180 資源"
+      ],
+      "errors": [],
+      "pass": true
+    }
+  ]
+}

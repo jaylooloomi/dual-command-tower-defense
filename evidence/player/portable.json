@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-23T06:25:17.703Z",
+  "sha256": "4fb9e01300d9157de1d3205eef27df9440291a9340c9c9fc0b70609fe6bc7edb",
+  "browser": "159.0.4402.72",
+  "runtime": "v24.13.0",
+  "isolated": true,
+  "speed": 1,
+  "built": true,
+  "reroutes": 1,
+  "audioBytes": 576044,
+  "offlineForm": "reference only"
+}

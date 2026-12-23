@@ -1,0 +1,64 @@
+
+> check
+> tsc && npm test && npm run build
+
+
+> test
+> node --test *.test.ts
+
+✔ two full batches keep bars clear of pads and one another, ridge=false (32.7493ms)
+✔ two full batches keep bars clear of pads and one another, ridge=true (20.7987ms)
+{ wave: 5, seconds: 314.4, kills: 154, hp: 6 }
+✔ count only executed player changes, including manual control (22.8889ms)
+✔ autonomous gate, change plan and lock released lane (4.4364ms)
+✔ role, replay, duplicate, stale plan, invalid size, takeover (13.1648ms)
+✔ five-wave win and balance (42.2138ms)
+✔ switching control preserves the batch deadline (0.8809ms)
+✔ manual release ends guided waiting, retry retains configured delay (1.7124ms)
+✔ pulse duration survives slow hit and damaged armor takes priority (3.3512ms)
+✔ armor priority follows class then progress even if HP scaling changes (0.9072ms)
+✔ every waypoint upper ridge=false (0.836ms)
+✔ every waypoint lower ridge=false (0.4107ms)
+✔ every waypoint upper ridge=true (0.1983ms)
+✔ every waypoint lower ridge=true (0.1679ms)
+✔ opening tolerates misplaced tower on each map (23.7483ms)
+✔ MCP adapter fixture ok (48.8108ms)
+✔ MCP adapter fixture late (26.9396ms)
+✔ MCP adapter fixture offline (15.2055ms)
+✔ MCP adapter fixture manual (15.8964ms)
+✔ suspend releases stalled turn and injected adapter survives retry (61.5186ms)
+✔ offline windows run rules only, reconnect uses current state, expired session closes (30.5901ms)
+✔ socket error leaves other room live and original room resumable (539.6098ms)
+ℹ tests 22
+ℹ suites 0
+ℹ pass 22
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 806.0334
+
+> build
+> vite build
+
+vite v6.4.6 building for production...
+transforming...
+✓ 13 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                     2.82 kB │ gzip:   1.49 kB
+dist/assets/index-TVeC-7mB.css      6.55 kB │ gzip:   2.37 kB
+dist/assets/index-BQUWU9XJ.js   1,505.37 kB │ gzip: 351.50 kB
+npm.cmd : 
+位於 線路:2 字元:176
++ ... :CI='true'; npm.cmd run check *> test-results/audit-check.log; if($LA ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-m
+anualchunks
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 6.67s

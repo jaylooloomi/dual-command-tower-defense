@@ -10,7 +10,7 @@ const n=z.number().int().nonnegative()
 const envelope=z.object({roomId:z.string(),commandId:z.string().min(1).max(128),basedOnSeq:n,expiresAtTick:n})
 const simple=<T extends string>(type:T)=>envelope.extend({type:z.literal(type)}).strict()
 export const commandSchema=z.discriminatedUnion('type',[
- simple('start').extend({guided:z.boolean().optional()}),simple('skip'),simple('retry'),simple('replay'),simple('takeover'),simple('auto'),
+ simple('start').extend({ridge:z.boolean().optional(),guided:z.boolean().optional()}),simple('skip'),simple('retry'),simple('replay'),simple('takeover'),simple('auto'),
  simple('build').extend({slot,tower:types}),simple('upgrade').extend({slot}),
  simple('say').extend({text:z.string().trim().min(1).max(120)}),
  simple('cast_skill').extend({lane:laneSchema}),simple('route_power').extend({lane:laneSchema}),
@@ -22,24 +22,29 @@ const laneFor=(i:number):Lane=>i<3?'lower':'upper'
 type Plan={lane:Lane,batchSize:number,executeAtTick:number,waveId:number}
 type Entry={kind:'計畫'|'已執行'|'拒絕'|'通訊',text:string,tick:number,seq:number,event?:string}
 type Tower={slot:number,type:Weapon,level:number,target:number,shot:number,hit?:{x:number,y:number}}
-type Enemy={id:number,lane:Lane,p:number,hp:number,max:number,slow:number}
+type Enemy={heavy?:boolean,boss?:boolean,id:number,lane:Lane,p:number,hp:number,max:number,slow:number}
+const armorRank=(e:Enemy)=>e.boss?2:e.heavy?1:0
 const weapons={
  gun:{cost:60,range:180,damage:11,delay:10,name:'單體塔'},
  slow:{cost:70,range:165,damage:6,delay:15,name:'減速塔'},
  blast:{cost:90,range:145,damage:16,delay:30,name:'範圍塔'}
 }
-function initial(){
- return {roomId:crypto.randomUUID(),seq:0,tick:0,revision:0,deadlineTick:0,
- phase:'ready' as 'ready'|'playing'|'lost'|'won',guided:false,wave:1,hp:20,money:180,kills:0,manual:false,
- plan:null as Plan|null,remaining:16,towers:[] as Tower[],enemies:[] as Enemy[],
+function initial(ridge=false){
+ return {ridge,roomId:crypto.randomUUID(),seq:0,tick:0,revision:0,deadlineTick:0,
+ coreHit:null as number|null,phase:'ready' as 'ready'|'playing'|'lost'|'won',guided:false,wave:1,hp:20,money:180,kills:0,manual:false,
+ playerReroutes:0,reason:"",plan:null as Plan|null,remaining:16,towers:[] as Tower[],enemies:[] as Enemy[],
  events:[] as Entry[],power:null as Lane|null,skillReady:0,powerReady:0,
  last:null as {lane:Lane,batchSize:number,tick:number}|null,priority:'first' as 'first'|'strong'}
 }
 export class Room{
+ openingTicks:number
+ constructor(openingTicks=100){this.openingTicks=openingTicks}
  s=initial()
  private seen=new Set<string>()
  private serial=0
  private requested?:Lane
+ private originalLane?:Lane
+ private ordersSince=0
  private small=false
  private danger=0
  private emit(kind:Entry['kind'],text:string,event?:string){
@@ -49,10 +54,11 @@ export class Room{
  }
  private open(first=false){
   const s=this.s
-  const wait=s.last?180:process.env.GAME_AGENT==='Codex'?600:100
+  const wait=s.last?180:this.openingTicks
   s.deadlineTick=s.tick+(s.manual?200:wait)
   this.emit('通訊',first?['我把第一批放下路，幫我在亮點蓋一座塔。','看火力改路。你喊，我切。','重甲來了，說「少放」分批。','調電增傷，脈衝留給漏網的。','最後一波。你補塔，我救場。'][s.wave-1]:'閘門就緒，下一批可改路。',first?'wave.preview':'junction.window')
   s.revision=s.seq
+  this.ordersSince=s.revision
   if(!s.manual)this.revise()
  }
  private revise(reason=''){
@@ -67,6 +73,7 @@ export class Room{
    reason||(this.requested?'聽你的。':cluster?'範圍塔就緒，合批。':chilled?'減速已就位。':!s.last?'下路先試跑。':'看準火力。'))
  }
  private plan(p:Plan,why:string){
+  this.s.reason=why
   this.s.plan=p
   this.emit('計畫',why+Math.ceil((p.executeAtTick-this.s.tick)/20)+' 秒後放'+label(p.lane)+' '+p.batchSize+' 隻。')
  }
@@ -79,25 +86,35 @@ export class Room{
   if(this.seen.has(c.commandId))return reject('重複指令')
   this.seen.add(c.commandId)
   if(c.expiresAtTick<=s.tick)return reject('指令已過期')
-  if(c.basedOnSeq<s.revision||c.basedOnSeq>s.seq)return reject('局面已更新')
+  // Several human orders can arrive between two snapshots. Keep them in
+  // arrival order only while the same automatic release window is open.
+  const ordering=role==='human'&&c.type==='say'&&s.phase==='playing'&&s.plan&&!s.manual
+  const earliest=ordering?this.ordersSince:s.revision
+  if(c.basedOnSeq<earliest||c.basedOnSeq>s.seq)return reject('局面已更新')
   if(role==='agent'&&(s.manual||!['say','cast_skill','set_priority','route_power','plan_release'].includes(c.type)))return reject('越權或玩家已接管')
   if(role!=='agent'&&role!=='human')return reject('座位無效')
-  if(c.type==='retry'&&s.phase==='playing'&&s.wave===1){Object.assign(this,new Room());this.s.guided=true;this.s.phase='playing';this.open(true);return {ok:true}}
+  if(c.type==='retry'&&s.phase==='playing'&&s.wave===1){const ridge=s.ridge;Object.assign(this,new Room(this.openingTicks));this.s.ridge=ridge;this.s.guided=true;this.s.phase='playing';this.open(true);return {ok:true}}
   if(c.type==='start'||c.type==='replay'){
    if(c.type==='start'?s.phase!=='ready':!['lost','won'].includes(s.phase))return reject('無法開局')
    if(c.type==='replay'){
-    this.s=initial();this.seen.clear();this.serial=this.danger=0;this.small=false;this.requested=undefined
+    this.s=initial(s.ridge);this.seen.clear();this.serial=this.danger=0;this.small=false;this.requested=this.originalLane=undefined
    }
+   if(c.type==='start')this.s.ridge=!!c.ridge
    this.s.guided=c.type==='start'&&!!c.guided;this.s.phase='playing';this.open(true);return {ok:true}
   }
   if(s.phase!=='playing')return reject('非作戰階段')
   switch(c.type){
    case 'skip':s.guided=false;break
    case 'takeover':case 'auto':
+    if(c.type==='takeover'&&!s.manual)this.originalLane??=s.plan?.lane
+    if(c.type==='auto')this.originalLane=undefined
     s.manual=c.type==='takeover';s.plan=null;this.requested=undefined;this.small=false
-    if(s.remaining)this.open()
+    if(s.manual)s.guided=false
+    else if(s.remaining)this.revise()
     this.emit('已執行',s.manual?'已接管，取消原計畫。逾時下路放 2 隻。':'岔口交還班長。')
-    s.revision=s.seq;break
+    s.revision=s.seq
+    this.ordersSince=s.revision
+    break
    case 'build':case 'upgrade':{
     const t=s.towers.find(t=>t.slot===c.slot)
     if(c.type==='build'){
@@ -120,6 +137,7 @@ export class Room{
     s.revision=s.seq
     if(!s.remaining){this.emit('通訊','已過閘，這批改不了。');break}
     if(s.manual){this.emit('通訊','你在控閘，請直接設定放行。');break}
+    if(/上|下|改路|換路/.test(c.text))this.originalLane??=s.plan?.lane
     if(/上/.test(c.text))this.requested='upper'
     else if(/下/.test(c.text))this.requested='lower'
     else if(/改路|換路/.test(c.text))this.requested=s.plan?.lane==='upper'?'lower':'upper'
@@ -131,6 +149,7 @@ export class Room{
    case 'plan_release':
     if(role==='human'&&!s.manual)return reject('請先接管')
     if(c.waveId!==s.wave||c.batchSize>s.remaining||c.executeAtTick<=s.tick||c.executeAtTick>s.deadlineTick||c.executeAtTick>c.expiresAtTick)return reject('放行窗口或數量無效')
+    if(role==='human')this.requested=c.lane
     this.plan({waveId:c.waveId,lane:c.lane,batchSize:c.batchSize,executeAtTick:c.executeAtTick},role==='agent'?'班長確認。':'手動排程。')
     break
    case 'set_priority':s.priority=c.priority;this.emit('已執行',c.priority==='first'?'優先前排。':'優先重甲。');break
@@ -157,9 +176,13 @@ export class Room{
  private release(p:Plan){
   const s=this.s,{lane,batchSize}=p
   for(let i=0;i<batchSize;i++){
-   const id=++this.serial,max=[34,85,145,215,290][s.wave-1]*(s.wave>=3&&id%4===0?1.5:1)
-   s.enemies.push({id,lane,p:-i*.052,hp:max,max,slow:0})
+   const id=++this.serial,heavy=s.wave>=3&&id%4===0,boss=s.wave===5&&s.remaining===i+1
+   const max=[34,85,145,215,290][s.wave-1]*(boss?3:heavy?1.5:1)
+   if(boss)this.emit('通訊','破冰重甲進入戰區，集中火力！')
+   s.enemies.push({id,heavy,boss,lane,p:-i*.052,hp:max,max,slow:0})
   }
+  if(this.originalLane&&this.originalLane!==lane&&this.requested===lane&&s.plan===p)s.playerReroutes++
+  this.originalLane=undefined
   s.last={lane,batchSize,tick:s.tick};s.remaining-=batchSize
   s.plan=null;this.small=false;this.requested=undefined
   this.emit('已執行',label(lane)+'已放行 '+batchSize+' 隻 · tick '+s.tick)
@@ -173,12 +196,12 @@ export class Room{
   s.tick++
   if(s.guided&&!s.last&&!s.manual&&!s.towers.length&&s.plan){
    if(s.tick%100===0)this.emit('通訊','我等你。點亮點蓋塔，或略過教學。')
-   s.deadlineTick=s.plan.executeAtTick=s.tick+(process.env.GAME_AGENT==='Codex'?600:100)
+   s.deadlineTick=s.plan.executeAtTick=s.tick+(this.openingTicks)
   }
   if(s.plan&&s.tick>=s.plan.executeAtTick)this.release(s.plan)
   else if(!s.plan&&s.remaining&&s.tick>=s.deadlineTick)this.release({lane:'lower',batchSize:Math.min(2,s.remaining),waveId:s.wave,executeAtTick:s.tick})
   for(const e of s.enemies)e.p+=(e.slow>s.tick?.48:1)/(e.lane==='lower'?275:385)
-  const active=s.enemies.filter(e=>e.p>=0).map(e=>({e,...position(e.lane,e.p)}))
+  const active=s.enemies.filter(e=>e.p>=0).map(e=>({e,...position(e.lane,e.p,s.ridge)}))
   const danger=active.find(a=>a.e.hp>0&&a.e.p>.8)
   if(danger&&s.tick>=this.danger){
    this.danger=s.tick+100
@@ -194,17 +217,17 @@ export class Room{
    const w=weapons[t.type]
    if(s.tick-t.shot<w.delay)continue
    const target=active.filter(a=>a.e.hp>0&&distance(a,pads[t.slot])<=w.range)
-     .sort((a,b)=>s.priority==='first'?b.e.p-a.e.p:b.e.hp-a.e.hp)[0]
+     .sort((a,b)=>s.priority==='first'?b.e.p-a.e.p:armorRank(b.e)-armorRank(a.e)||b.e.p-a.e.p)[0]
    if(!target)continue
    t.shot=s.tick;t.target=target.e.id;t.hit={x:target.x,y:target.y}
    for(const a of active)if(a===target||t.type==='blast'&&distance(a,target)<90){
     a.e.hp-=w.damage*(1+.75*(t.level-1))*(s.power===a.e.lane?1.3:1)
-    if(t.type==='slow')a.e.slow=s.tick+50
+    if(t.type==='slow')a.e.slow=Math.max(a.e.slow,s.tick+50)
    }
   }
   s.enemies=s.enemies.filter(e=>{
    if(e.hp<=0){s.kills++;s.money+=5;return false}
-   if(e.p>=1){s.hp=Math.max(0,s.hp-1);this.emit('已執行',label(e.lane)+'突破，核心 −1。');return false}
+   if(e.p>=1){s.coreHit=s.tick;s.hp=Math.max(0,s.hp-1);this.emit('已執行',label(e.lane)+'突破，核心 −1。');return false}
    return true
   })
   if(!s.hp){s.phase='lost';s.plan=null;this.emit('通訊','中繼站失守。')}
@@ -214,6 +237,3 @@ export class Room{
   }
  }
 }
-
-
-
