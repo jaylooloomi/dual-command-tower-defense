@@ -64,6 +64,8 @@ async function run(mobile){
  }
  const action=async(sel,opt={})=>page.locator(sel)[mobile?'tap':'click'](opt)
  const pad=async i=>{
+  const pt=await page.evaluate(slot=>window.__stationProjectPad?.(slot),i)
+  if(pt)return action('canvas',{position:pt})
   const box=await page.locator('canvas').boundingBox()
   await action('canvas',{position:{x:box.width*pads[i].x/1000,y:box.height*pads[i].y/640}})
  }

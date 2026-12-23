@@ -1,67 +1,519 @@
-import {mount} from './map'
-const $=(id:string)=>document.getElementById(id) as any
-const set=(id:string,t:any)=>{if($(id).textContent!==String(t))$(id).textContent=t}
-let s:any,ws:WebSocket,selected:number|null=null,type='gun',skip=false,voice=false,previous='',key=''
-const names:any={gun:'單體塔',slow:'減速塔',blast:'範圍塔'}
-const lane=(l:string)=>l==='upper'?'上路':'下路'
-function send(type:string,data={}){
- if(!s||ws.readyState!==1)return
- ws.send(JSON.stringify({type,...data,commandId:crypto.randomUUID(),roomId:s.roomId,basedOnSeq:s.seq,expiresAtTick:s.tick+60}))
+import { mount, type CameraPreset } from './map'
+import type { TowerType } from './src/scene/towers'
+import { audio } from './src/audio'
+
+const $ = (id: string) => document.getElementById(id) as any
+const set = (id: string, t: any) => {
+  const el = $(id)
+  if (el && el.textContent !== String(t)) el.textContent = t
 }
-function pad(id:number){
- if(s?.phase!=='playing')return
- if(s.towers.some((t:any)=>t.slot===id)){selected=selected===id?null:id}
- else{selected=null;send('build',{slot:id,tower:type})}
- draw()
+
+let s: any
+let ws: WebSocket
+let selected: number | null = null
+let type: TowerType = 'gun'
+let skip = false
+let voice = false
+let bloom = true
+let previous = ''
+let key = ''
+let lastWaveBanner = 0
+let lastDangerTick = -999
+let bannerTimer: number | undefined
+let waveStartTotal = 16
+
+const WEAPON_SPECS: Record<
+  TowerType,
+  { name: string; cost: number; dmg: number; range: number; rate: string; role: string; key: string; accent: string; svg: string }
+> = {
+  gun: {
+    name: '單體塔',
+    cost: 60,
+    dmg: 11,
+    range: 180,
+    rate: '2.0/s',
+    role: '雙軌穿甲',
+    key: 'Q',
+    accent: '#4ef2d8',
+    svg: '<svg width="34" height="30" viewBox="0 0 48 42" fill="none"><path d="M6 36L11 26H35L40 36Z" fill="#4f6c7e" stroke="#9ad2de" stroke-width="1.8"/><rect x="13" y="14" width="18" height="12" rx="2" fill="#223b4b" stroke="#9ad2de" stroke-width="1.6"/><path d="M24 14L44 7L45 11L27 18Z M24 20L44 13L45 17L27 24Z" fill="#4ef2d8"/></svg>',
+  },
+  slow: {
+    name: '減速塔',
+    cost: 70,
+    dmg: 6,
+    range: 165,
+    rate: '1.3/s',
+    role: '極寒緩速',
+    key: 'W',
+    accent: '#7fd4ff',
+    svg: '<svg width="34" height="30" viewBox="0 0 48 42" fill="none"><path d="M6 36L11 26H35L40 36Z" fill="#4f6c7e" stroke="#9ad2de" stroke-width="1.8"/><polygon points="24,4 32,16 24,26 16,16" fill="#7fd4ff" stroke="#e4f9ff" stroke-width="1.6"/><path d="M12 16H17M31 16H36M24 2V6" stroke="#7fd4ff" stroke-width="2.4" stroke-linecap="round"/></svg>',
+  },
+  blast: {
+    name: '範圍塔',
+    cost: 90,
+    dmg: 16,
+    range: 145,
+    rate: '0.7/s',
+    role: '電漿轟炸',
+    key: 'E',
+    accent: '#ff7b3a',
+    svg: '<svg width="34" height="30" viewBox="0 0 48 42" fill="none"><path d="M5 36L10 26H36L41 36Z" fill="#4f6c7e" stroke="#9ad2de" stroke-width="1.8"/><rect x="11" y="15" width="19" height="11" rx="2" fill="#223b4b" stroke="#9ad2de" stroke-width="1.6"/><path d="M21 15L34 4L42 12L29 23Z" fill="#ff7b3a" stroke="#ffd2a6" stroke-width="1.4"/></svg>',
+  },
 }
-const display=mount($('map'),pad)
-window.addEventListener('keydown',e=>{if(e.target instanceof HTMLInputElement||e.repeat)return;if(/^[1-8]$/.test(e.key))pad(+e.key-1)})
-function draw(){
- display({...s,skip},selected)
- const ready=s.phase==='ready',live=s.phase==='playing',p=s.plan,l=s.last,t=s.towers.find((v:any)=>v.slot===selected)
- skip=!s.guided;const tutorial=live&&!skip&&(s.tick<600||!l);$('retry').hidden=!live||s.wave!==1
- $('start').hidden=!ready;$('replay').hidden=ready||live;$('skip').hidden=!tutorial
- set('wave','0'+s.wave+' / 05');set('money','⬡ '+s.money);set('hp',s.hp+'/20')
- set('hint',ready?'守住核心，撐過五波攻勢。':!live?(s.phase==='won'?'防守成功':'核心失守')+' · 擊破 '+s.kills+' 隻':t?'塔位 '+(selected!+1)+'　'+names[t.type]+' Lv.'+t.level:tutorial?(!s.towers.length?'點亮點或按 1 蓋塔，班長才放行。':!l?'火力就緒，觀察琥珀虛線變實線。':'下一批試「少放」或「走上路」。'):['','點 ＋ 建造，點塔升級','上路較長，可改路爭取時間','喊「少放」分散火力壓力','選路調電強化火力','敵人逼近時用脈衝救場'][s.wave])
- set('status',s.manual?'已接管':s.agentStatus||'規則備援')
- set('plan',ready?'首波預告　下路先行':!live?'作戰結束':p?(s.guided&&!s.towers.length&&!l?'建塔後　':'計畫　')+lane(p.lane)+' × '+p.batchSize+'　／　'+Math.ceil((p.executeAtTick-s.tick)/20)+' 秒':s.manual&&s.remaining?'手動排程　剩 '+Math.ceil((s.deadlineTick-s.tick)/20)+' 秒':'本波已放完 · 清除殘敵')
- set('last',l?'━ 已放行　'+lane(l.lane)+' × '+l.batchSize+'　T+'+l.tick:'等待首次放行')
- set('take',s.manual?'交還班長':'接管閘門')
- $('manual').hidden=!s.manual;$('quick').hidden=s.manual
- set('priority',s.priority==='first'?'集火重甲':'集火前排')
- set('skill','脈衝'+(s.skillReady>s.tick?Math.ceil((s.skillReady-s.tick)/20):''))
- set('power','調電'+(s.powerReady>s.tick?Math.ceil((s.powerReady-s.tick)/20):''))
- if(s.power)set("power",(s.power==="lower"?"下":"上")+"⚡"+(s.powerReady>s.tick?Math.ceil((s.powerReady-s.tick)/20):"調電"))
- const k=[type,t?.slot,t?.level].join()
- if(k!==key){
- key=k
- $('weapons').innerHTML=t?'<button id="upgrade" class="active">'+(t.level===3?'已滿級':'升級 ⬡ '+60*t.level)+'</button><button id="back">返回建造</button>':Object.keys(names).map((v,i)=>'<button id="'+v+'" class="'+(type===v?'active':'')+'"><svg width="48" height="42" viewBox="0 0 48 42" fill="#7195a4" stroke="#a9dcd9" stroke-width="2"><path d="M5 36L10 26H34L39 36Z M12 25V15L19 10H28L33 15V25Z"/><path fill="#57ecd4" d="'+['M24 12L42 2L45 7L29 18Z','M16 16V4H20V16ZM25 16V4H29V16Z','M19 13L31 1L42 10L29 22Z'][i]+'"/></svg>'+names[v]+'<em>⬡ '+[60,70,90][i]+'</em></button>').join('')
- if(t){$('upgrade').onclick=()=>send('upgrade',{slot:selected});$('back').onclick=()=>{selected=null;draw()}}
- else for(const v in names)$(v).onclick=()=>{type=v;draw()}
- }
- const event=s.roomId+s.seq
- if(previous!==event){
- previous=event
- const list=s.events.map((e:any)=>{const row=document.createElement('div'),b=document.createElement('b');b.textContent=e.kind;b.className=e.kind==='拒絕'?'bad':e.kind==='已執行'?'done':'';row.append(b,e.text);return row})
- if(!list.length)list.push('你管建造，我控閘。下路短，先在亮點部署火力。')
- $('log').replaceChildren(...list)
- if(voice){speechSynthesis.cancel();const e=s.events.find((x:any)=>x.tick>=s.tick-2&&x.text.includes('告急'))||s.events.find((x:any)=>x.tick>=s.tick-2&&!x.text.startsWith('你｜')&&/告急|計畫|通訊/.test(x.kind+x.text));if(e){const a=new SpeechSynthesisUtterance(e.text);a.lang='zh-TW';speechSynthesis.speak(a)}}
- }
+
+const laneName = (l: string) => (l === 'upper' ? '上路' : '下路')
+
+function showBanner(tag: string, text: string, variant: 'cyan' | 'amber' | 'danger' = 'cyan', ms = 3200) {
+  const el = $('banner')
+  if (!el) return
+  el.className = 'tactical-banner' + (variant === 'danger' ? ' danger' : variant === 'amber' ? ' amber' : '')
+  set('banner-tag', tag)
+  set('banner-text', text)
+  el.hidden = false
+  clearTimeout(bannerTimer)
+  bannerTimer = window.setTimeout(() => {
+    el.hidden = true
+  }, ms)
 }
-for(const id of ['start','replay'])$(id).onclick=()=>{selected=null;type='gun';send(id,id==='start'?{guided:true}:{})}
-$('skip').onclick=()=>send('skip');$('retry').onclick=()=>{selected=null;type='gun';send('retry')}
-$('take').onclick=()=>send(s.manual?'auto':'takeover')
-$('power').onclick=()=>send('route_power',{lane:$('lane').value})
-$('skill').onclick=()=>send('cast_skill',{lane:$('lane').value})
-$('priority').onclick=()=>send('set_priority',{priority:s.priority==='first'?'strong':'first'})
-$('release').onclick=()=>send('plan_release',{lane:$('lane').value,batchSize:+$('size').value,waveId:s.wave,executeAtTick:Math.min(s.deadlineTick,s.tick+30)})
-for(const b of $('quick').children)b.onclick=()=>send('say',{text:b.textContent})
-document.querySelector('form')!.onsubmit=e=>{e.preventDefault();send('say',{text:$('msg').value});$('msg').value=''}
-$('voice').onclick=()=>{if(!window.speechSynthesis)return set('voice','無語音');voice=!voice;speechSynthesis.cancel();set('voice',voice?'語音 開':'語音 關')}
-function connect(){
- ws=new WebSocket('ws://'+location.host+'/play')
- ws.onopen=()=>ws.send(JSON.stringify({resume:sessionStorage.seat}))
- ws.onmessage=e=>{const v=JSON.parse(e.data);if(v.key){sessionStorage.seat=v.key;set('net','● 已連線');return}s=v;draw()}
- ws.onclose=()=>{set('net','重連中');window.speechSynthesis?.cancel();setTimeout(connect,600)}
+
+function send(cmdType: string, data = {}) {
+  if (!s || ws.readyState !== 1) return
+  audio.unlock()
+  ws.send(
+    JSON.stringify({
+      type: cmdType,
+      ...data,
+      commandId: crypto.randomUUID(),
+      roomId: s.roomId,
+      basedOnSeq: s.seq,
+      expiresAtTick: s.tick + 60,
+    })
+  )
+}
+
+function pad(id: number) {
+  if (s?.phase !== 'playing') return
+  if (s.towers.some((t: any) => t.slot === id)) {
+    selected = selected === id ? null : id
+  } else {
+    selected = null
+    send('build', { slot: id, tower: type })
+  }
+  draw()
+}
+
+const station = mount($('map'), pad)
+
+// Keyboard tactical shortcuts: 1-8 pads, Q/W/E weapon select, U upgrade, P power, F pulse, C cycle cam, R reset cam, M mute
+const camOrder: CameraPreset[] = ['tactical', 'top', 'cinematic']
+let camIdx = 0
+
+function applyCamPreset(preset: CameraPreset) {
+  camIdx = camOrder.indexOf(preset)
+  station.setCameraPreset(preset)
+  document.querySelectorAll<HTMLButtonElement>('[data-cam]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.cam === preset)
+  })
+}
+
+window.addEventListener('keydown', (e) => {
+  if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.repeat) return
+  if (/^[1-8]$/.test(e.key)) {
+    pad(+e.key - 1)
+    return
+  }
+  const k = e.key.toLowerCase()
+  if (k === 'q') {
+    type = 'gun'
+    selected = null
+    audio.playUiTick()
+    draw()
+  } else if (k === 'w') {
+    type = 'slow'
+    selected = null
+    audio.playUiTick()
+    draw()
+  } else if (k === 'e') {
+    type = 'blast'
+    selected = null
+    audio.playUiTick()
+    draw()
+  } else if (k === 'u' && selected !== null && s?.phase === 'playing') {
+    send('upgrade', { slot: selected })
+  } else if (k === 'p' && s?.phase === 'playing') {
+    send('route_power', { lane: $('lane').value })
+  } else if (k === 'f' && s?.phase === 'playing') {
+    send('cast_skill', { lane: $('lane').value })
+  } else if (k === 'r') {
+    station.resetCamera()
+  } else if (k === 'c') {
+    applyCamPreset(camOrder[(camIdx + 1) % camOrder.length])
+  } else if (k === 'm') {
+    const on = audio.toggle()
+    const btn = $('sfx-toggle')
+    if (btn) {
+      btn.textContent = on ? '音效 開' : '音效 關'
+      btn.classList.toggle('active', on)
+    }
+  } else if (k === 'escape' && selected !== null) {
+    selected = null
+    draw()
+  }
+})
+
+function computeGrade(hp: number, won: boolean): string {
+  if (!won) return 'F'
+  if (hp >= 18) return 'S'
+  if (hp >= 14) return 'A'
+  if (hp >= 8) return 'B'
+  return 'C'
+}
+
+function draw() {
+  if (!s) return
+  skip = !s.guided
+  station.update({ ...s, skip }, selected, type)
+
+  const ready = s.phase === 'ready'
+  const live = s.phase === 'playing'
+  const ended = !ready && !live
+  const p = s.plan
+  const l = s.last
+  const t = s.towers.find((v: any) => v.slot === selected)
+  const tutorial = live && !skip && (s.tick < 600 || !l)
+
+  // Track wave banners & tactical callouts
+  if (live && s.wave !== lastWaveBanner) {
+    lastWaveBanner = s.wave
+    waveStartTotal = s.wave === 1 ? 16 : 10 + s.wave * 8
+    const waveSubtitle = [
+      '先鋒偵察隊接近 · 部署下路火力',
+      '雙路壓力升溫 · 活用班長改路',
+      '警告：重甲單位現蹤 · 建議範圍塔或少放',
+      '高強度強襲 · 啟用調電過載增傷',
+      '最終總攻 · 全力守住極地核心',
+    ][s.wave - 1]
+    showBanner(`WAVE 0${s.wave}`, waveSubtitle, s.wave >= 3 ? 'amber' : 'cyan', 3600)
+  } else if (ready) {
+    lastWaveBanner = 0
+  }
+
+  // Danger banner when lane.at_risk arrives
+  const riskEv = (s.events || []).find((e: any) => e.event === 'lane.at_risk')
+  if (live && riskEv && riskEv.tick > lastDangerTick && s.tick - riskEv.tick < 12) {
+    lastDangerTick = riskEv.tick
+    showBanner('ALERT 告急', riskEv.text, 'danger', 2800)
+  }
+
+  $('retry').hidden = !live || s.wave !== 1
+  $('start').hidden = !ready
+  $('replay').hidden = !ended
+  $('skip').hidden = !tutorial
+  $('briefing').hidden = !ready
+  $('debrief').hidden = !ended
+
+  if (ended) {
+    const won = s.phase === 'won'
+    const grade = computeGrade(s.hp, won)
+    set('debrief-kicker', won ? 'MISSION ACCOMPLISHED // STATION 07 SECURED' : 'CRITICAL FAILURE // RELAY OFFLINE')
+    set('debrief-title', won ? '極地核心防守成功' : '中繼站核心失守')
+    set('debrief-rank', grade)
+    $('debrief-rank').className = 'debrief-rank' + (won ? '' : ' fail')
+    set('debrief-hp', `${s.hp} / 20`)
+    set('debrief-kills', s.kills)
+    set('debrief-waves', `0${s.wave} / 05`)
+    const totalSec = Math.floor((s.tick || 0) / 20)
+    const mm = String(Math.floor(totalSec / 60)).padStart(2, '0')
+    const ss = String(totalSec % 60).padStart(2, '0')
+    set('debrief-time', `${mm}:${ss}`)
+  }
+
+  // Header telemetry stats & live progress bars
+  set('wave', '0' + s.wave + ' / 05')
+  set('money', '⬡ ' + s.money)
+  set('hp', s.hp + '/20')
+  set('kills-sub', `擊破 ${s.kills} · 場上 ${(s.enemies || []).length}`)
+
+  const hpPct = Math.max(0, Math.min(100, (s.hp / 20) * 100))
+  const hpBar = $('hp-bar') as HTMLElement | null
+  if (hpBar) {
+    hpBar.style.width = hpPct + '%'
+    hpBar.style.backgroundColor = hpPct > 50 ? '#4ef2d8' : hpPct > 25 ? '#ffb84d' : '#ff5c57'
+  }
+  const waveBar = $('wave-bar') as HTMLElement | null
+  if (waveBar) {
+    const activeCount = (s.enemies || []).length
+    const cleared = Math.max(0, waveStartTotal - (s.remaining + activeCount))
+    const wPct = Math.min(100, ((s.wave - 1) / 5) * 100 + (cleared / Math.max(1, waveStartTotal)) * 20)
+    waveBar.style.width = Math.max(4, wPct) + '%'
+  }
+
+  // Guide bar hint
+  set(
+    'hint',
+    ready
+      ? '守住核心，撐過五波攻勢。點擊「開始防守」啟動 3D 戰術場域。'
+      : !live
+      ? (s.phase === 'won' ? '防守成功' : '核心失守') + ' · 擊破 ' + s.kills + ' 隻'
+      : t
+      ? '塔位 ' + (selected! + 1) + '　' + WEAPON_SPECS[t.type as TowerType].name + ' Lv.' + t.level
+      : tutorial
+      ? !s.towers.length
+        ? '點亮點或按 1 蓋塔，班長才放行。'
+        : !l
+        ? '火力就緒，觀察琥珀虛線變實線。'
+        : '下一批試「少放」或「走上路」。'
+      : [
+          '',
+          '點 ＋ 建造，點塔升級（快捷鍵 1–8 / Q W E）',
+          '上路較長，可喊「走上路」爭取輸出時間',
+          '重甲出現！喊「少放」分散火力壓力',
+          '選路「調電」強化該路所有塔 +30% 傷害',
+          '敵人逼近時施放「脈衝」冰封救場',
+        ][s.wave]
+  )
+
+  set('status', s.manual ? '已接管 · 手動控閘' : s.agentStatus || '規則備援')
+
+  // Gate Plan + Animated Countdown Progress Bar
+  const planText = ready
+    ? '首波預告　下路先行'
+    : !live
+    ? '作戰結束'
+    : p
+    ? (s.guided && !s.towers.length && !l ? '建塔後　' : '計畫　') +
+      laneName(p.lane) +
+      ' × ' +
+      p.batchSize +
+      '　／　' +
+      Math.max(0, Math.ceil((p.executeAtTick - s.tick) / 20)) +
+      ' 秒'
+    : s.manual && s.remaining
+    ? '手動排程　剩 ' + Math.max(0, Math.ceil((s.deadlineTick - s.tick) / 20)) + ' 秒'
+    : '本波已放完 · 清除殘敵'
+  set('plan', planText)
+
+  const planBar = $('plan-bar') as HTMLElement | null
+  if (planBar) {
+    if (live && p && !(s.guided && !s.towers.length && !l)) {
+      const remTicks = Math.max(0, p.executeAtTick - s.tick)
+      const windowTicks = l ? 180 : 100
+      const pct = Math.max(0, Math.min(100, (1 - remTicks / windowTicks) * 100))
+      planBar.style.width = pct + '%'
+    } else if (live && s.manual && s.remaining) {
+      const remTicks = Math.max(0, s.deadlineTick - s.tick)
+      planBar.style.width = Math.max(0, Math.min(100, (1 - remTicks / 200) * 100)) + '%'
+    } else {
+      planBar.style.width = '0%'
+    }
+  }
+
+  set('last', l ? '━ 已放行　' + laneName(l.lane) + ' × ' + l.batchSize + '　T+' + l.tick : '等待首次放行')
+  set('take', s.manual ? '交還班長' : '接管閘門')
+  $('take').classList.toggle('active', !!s.manual)
+  $('manual').hidden = !s.manual
+  $('quick').hidden = s.manual
+  set('priority', s.priority === 'first' ? '集火重甲' : '集火前排')
+
+  const skillCd = s.skillReady > s.tick ? Math.ceil((s.skillReady - s.tick) / 20) : 0
+  const powerCd = s.powerReady > s.tick ? Math.ceil((s.powerReady - s.tick) / 20) : 0
+  set('skill', '脈衝' + (skillCd ? ' ' + skillCd + 's' : ''))
+  set('power', (s.power ? (s.power === 'lower' ? '下' : '上') + '⚡' : '調電') + (powerCd ? ' ' + powerCd + 's' : s.power ? '調電' : ''))
+  $('power').classList.toggle('active', !!s.power)
+
+  // Rebuild Weapon / Inspector Dock only when relevant state changes
+  const affordMask = (Object.keys(WEAPON_SPECS) as TowerType[]).map((v) => (s.money >= WEAPON_SPECS[v].cost ? '1' : '0')).join('')
+  const upgAfford = t && t.level < 3 && s.money >= 60 * t.level ? '1' : '0'
+  const k = [type, t?.slot, t?.level, affordMask, upgAfford, s.power].join('|')
+
+  if (k !== key) {
+    key = k
+    if (t) {
+      const spec = WEAPON_SPECS[t.type as TowerType]
+      const laneOfTower = t.slot < 3 ? 'lower' : 'upper'
+      const isPowered = s.power === laneOfTower
+      const dmgNow = Math.round(spec.dmg * (1 + 0.75 * (t.level - 1)) * (isPowered ? 1.3 : 1))
+      const dmgNext = t.level < 3 ? Math.round(spec.dmg * (1 + 0.75 * t.level) * (isPowered ? 1.3 : 1)) : null
+      const upgCost = 60 * t.level
+      $('weapons').innerHTML =
+        `<div class="inspector-stats">` +
+        `<div class="inspector-title"><span>${spec.name}</span><span class="inspector-badge">Lv.${t.level}</span>` +
+        (isPowered ? `<span class="inspector-badge powered">⚡ 過載 +30%</span>` : '') +
+        `</div>` +
+        `<div class="inspector-grid">` +
+        `<span>傷害<strong>${dmgNow}${dmgNext ? ' → ' + dmgNext : ''}</strong></span>` +
+        `<span>射程<strong>${spec.range}</strong></span>` +
+        `<span>射速<strong>${spec.rate}</strong></span>` +
+        `</div></div>` +
+        `<button type="button" id="upgrade" class="${t.level < 3 && s.money >= upgCost ? 'active' : ''}" ${t.level === 3 ? 'disabled' : ''}>` +
+        (t.level === 3 ? '已達滿級 MAX' : `升級 Lv.${t.level + 1} · ⬡ ${upgCost}`) +
+        `</button><button type="button" id="back">返回建造</button>`
+
+      $('upgrade').onclick = () => send('upgrade', { slot: selected })
+      $('back').onclick = () => {
+        selected = null
+        audio.playUiTick()
+        draw()
+      }
+    } else {
+      $('weapons').innerHTML = (Object.keys(WEAPON_SPECS) as TowerType[])
+        .map((v) => {
+          const sp = WEAPON_SPECS[v]
+          const unaff = s.money < sp.cost ? ' unaffordable' : ''
+          return (
+            `<button type="button" id="${v}" class="weapon-card${type === v ? ' active' : ''}${unaff}" style="--accent:${sp.accent}">` +
+            `<div class="weapon-icon">${sp.svg}</div>` +
+            `<div class="weapon-info">` +
+            `<div class="weapon-top"><span class="weapon-name">${sp.name}</span><span class="weapon-cost">⬡ ${sp.cost}</span></div>` +
+            `<div class="weapon-meta"><span>${sp.role} · 射程 ${sp.range}</span><span class="hotkey-cap">${sp.key}</span></div>` +
+            `</div></button>`
+          )
+        })
+        .join('')
+
+      for (const v of Object.keys(WEAPON_SPECS) as TowerType[]) {
+        $(v).onclick = () => {
+          type = v
+          audio.unlock()
+          audio.playUiTick()
+          draw()
+        }
+      }
+    }
+  }
+
+  // Update Comms Log
+  const eventKey = s.roomId + ':' + s.seq
+  if (previous !== eventKey) {
+    previous = eventKey
+    const list = s.events.map((e: any) => {
+      const row = document.createElement('div')
+      const b = document.createElement('b')
+      b.textContent = e.kind
+      b.className = e.kind === '拒絕' ? 'bad' : e.kind === '已執行' ? 'done' : ''
+      row.append(b, e.text)
+      return row
+    })
+    if (!list.length) {
+      const intro = document.createElement('div')
+      const b = document.createElement('b')
+      b.textContent = '通訊'
+      intro.append(b, '你管建造，我控閘。下路短，先在亮點部署火力。')
+      list.push(intro)
+    }
+    $('log').replaceChildren(...list)
+
+    if (voice && window.speechSynthesis) {
+      speechSynthesis.cancel()
+      const e =
+        s.events.find((x: any) => x.tick >= s.tick - 2 && x.text.includes('告急')) ||
+        s.events.find(
+          (x: any) => x.tick >= s.tick - 2 && !x.text.startsWith('你｜') && /告急|計畫|通訊/.test(x.kind + x.text)
+        )
+      if (e) {
+        const a = new SpeechSynthesisUtterance(e.text)
+        a.lang = 'zh-TW'
+        speechSynthesis.speak(a)
+      }
+    }
+  }
+}
+
+// Wire primary actions & overlay CTAs
+const triggerStart = () => {
+  selected = null
+  type = 'gun'
+  audio.unlock()
+  audio.playUiTick()
+  send('start', { guided: true })
+}
+const triggerReplay = () => {
+  selected = null
+  type = 'gun'
+  audio.unlock()
+  audio.playUiTick()
+  send('replay', {})
+}
+
+$('start').onclick = triggerStart
+$('briefing-start').onclick = triggerStart
+$('replay').onclick = triggerReplay
+$('debrief-replay').onclick = triggerReplay
+
+$('skip').onclick = () => send('skip')
+$('retry').onclick = () => {
+  selected = null
+  type = 'gun'
+  send('retry')
+}
+$('take').onclick = () => send(s.manual ? 'auto' : 'takeover')
+$('power').onclick = () => send('route_power', { lane: $('lane').value })
+$('skill').onclick = () => send('cast_skill', { lane: $('lane').value })
+$('priority').onclick = () => send('set_priority', { priority: s.priority === 'first' ? 'strong' : 'first' })
+$('release').onclick = () =>
+  send('plan_release', {
+    lane: $('lane').value,
+    batchSize: +$('size').value,
+    waveId: s.wave,
+    executeAtTick: Math.min(s.deadlineTick, s.tick + 30),
+  })
+
+for (const b of $('quick').children) {
+  ;(b as HTMLButtonElement).onclick = () => send('say', { text: b.textContent })
+}
+document.querySelector('form')!.onsubmit = (e) => {
+  e.preventDefault()
+  const val = $('msg').value
+  if (val.trim()) send('say', { text: val })
+  $('msg').value = ''
+}
+
+$('voice').onclick = () => {
+  if (!window.speechSynthesis) return set('voice', '無語音')
+  voice = !voice
+  speechSynthesis.cancel()
+  set('voice', voice ? '語音 開' : '語音 關')
+  $('voice').classList.toggle('active', voice)
+}
+
+// Viewport camera presets, SFX & Bloom toggles
+document.querySelectorAll<HTMLButtonElement>('[data-cam]').forEach((btn) => {
+  btn.onclick = () => applyCamPreset(btn.dataset.cam as CameraPreset)
+})
+$('cam-reset').onclick = () => station.resetCamera()
+
+$('sfx-toggle').onclick = () => {
+  audio.unlock()
+  const on = audio.toggle()
+  set('sfx-toggle', on ? '音效 開' : '音效 關')
+  $('sfx-toggle').classList.toggle('active', on)
+}
+
+$('bloom-toggle').onclick = () => {
+  bloom = !bloom
+  station.setBloom(bloom)
+  $('bloom-toggle').classList.toggle('active', bloom)
+}
+
+// WebSocket session connection with auto-resume
+function connect() {
+  const proto = location.protocol === 'https:' ? 'wss://' : 'ws://'
+  ws = new WebSocket(proto + location.host + '/play')
+  ws.onopen = () => ws.send(JSON.stringify({ resume: sessionStorage.seat }))
+  ws.onmessage = (e) => {
+    const v = JSON.parse(e.data)
+    if (v.key) {
+      sessionStorage.seat = v.key
+      set('net', '● 已連線')
+      return
+    }
+    s = v
+    draw()
+  }
+  ws.onclose = () => {
+    set('net', '重連中')
+    window.speechSynthesis?.cancel()
+    setTimeout(connect, 600)
+  }
 }
 connect()

@@ -1,1 +1,13 @@
-{"compilerOptions":{"noEmit":true,"allowImportingTsExtensions":true,"module":"ESNext","moduleResolution":"Bundler","target":"ES2022","skipLibCheck":true,"strict":false,"types":["node"]},"include":["*.ts"]}
+{
+  "compilerOptions": {
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "target": "ES2022",
+    "skipLibCheck": true,
+    "strict": false,
+    "types": ["node"]
+  },
+  "include": ["*.ts", "src/**/*.ts"]
+}

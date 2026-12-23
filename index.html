@@ -1,19 +1,196 @@
-<!doctype html><html lang="zh-Hant"><meta charset=utf-8><meta name="viewport" content="width=device-width,initial-scale=1"><title>雙路指揮 · 極地中繼站</title><link rel=stylesheet href="/style.css">
-<body><main>
-<header><svg width="44" height="44" viewBox="0 0 44 44" fill="none" stroke="#58efd6" stroke-width="5"><path d="M4 34 21 6 39 34H28L17 17M13 34l9-15"/></svg><h1>雙路指揮<small>DUAL COMMAND</small></h1><span id="net">連線中</span>
-<div class="stats"><div>波次<b id="wave"></b></div><div>核心<b id="hp"></b></div><div>資源<b id="money"></b></div></div></header>
-<section><article>
-<div class="strip"><strong>極地中繼站</strong><small>STATION 07</small><span>┄ 預計　━ 已放行</span></div>
-<div id="map"></div>
-<div id="guide"><span id="hint"></span><button id="skip">略過</button><button class="primary" id="start">▶　開始防守</button><button id="replay" class="primary" hidden>再戰一局</button></div>
-<div id="weapons"></div>
-</article>
-<aside>
-<div class="row"><svg viewBox="0 0 60 60" width="53" height="53"><path fill="#ffd083" d="M7 18 18 6H42L53 18V44L39 55H21L7 44Z"/><path fill="#192730" d="M8 25H52L47 41H13ZM3 21H57V25H3ZM25 9H35L33 17H27Z"/><path stroke="#ffbc55" stroke-width="4" d="M19 32H26M34 32H41M2 28V41M58 28V41"/></svg><div><strong>岔口班長</strong><small id="status"></small></div><button hidden id="retry">重試</button><button id="voice">語音 關</button></div>
-<div id="plan"></div><div id="last"></div>
-<div class="row" id="quick"><button>走上路</button><button>走下路</button><button>少放</button></div>
-<form><input id="msg" maxlength="120" placeholder="給班長指令，例如「下路少放」"><button>送出</button></form>
-<div class="row"><button id="take">接管閘門</button><select id="lane"><option value="lower">下路</option><option value="upper">上路</option></select><button id="power">調電</button><button id="skill">脈衝</button></div>
-<div id="manual" hidden><input id="size" type=number min=1 max=6 value=2><button id="release">放行所選路線</button><button id="priority">集火重甲</button></div>
-<div class="strip">指揮紀錄<small>COMMS</small></div><div id="log"></div>
-</aside></section></main><script type=module src="/main.ts"></script></body></html>
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>雙路指揮 · 極地中繼站 STATION 07</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 44' fill='none'%3E%3Crect width='44' height='44' rx='8' fill='%23081622'/%3E%3Cpath d='M6 34 21 8 37 34H27L17 18M14 34l8-14' stroke='%234ef2d8' stroke-width='4' stroke-linejoin='round'/%3E%3Ccircle cx='21' cy='8' r='2.5' fill='%23ffb84d'/%3E%3C/svg%3E">
+  <meta name="description" content="極地中繼站 3D 雙路指揮塔防：與 AI 岔口班長協同部署防禦陣列、即時調度路線與電力過載，守衛極地核心。">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=JetBrains+Mono:wght@500;700&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div class="ambient-bg" aria-hidden="true"></div>
+  <main>
+    <header>
+      <div class="brand">
+        <div class="brand-emblem" aria-hidden="true">
+          <svg width="38" height="38" viewBox="0 0 44 44" fill="none">
+            <path d="M4 34 21 6 39 34H28L17 17M13 34l9-15" stroke="#4ef2d8" stroke-width="4.2" stroke-linejoin="round"/>
+            <circle cx="21" cy="6" r="2.5" fill="#ffb84d"/>
+          </svg>
+        </div>
+        <div class="brand-title">
+          <h1>雙路指揮<small>DUAL COMMAND // POLAR OUTPOST 07</small></h1>
+        </div>
+        <span id="net">連線中</span>
+      </div>
+
+      <div class="stats">
+        <div class="stat-block">
+          <span class="stat-label">WAVE 波次</span>
+          <b id="wave">01 / 05</b>
+          <div class="stat-meter"><span id="wave-bar"></span></div>
+        </div>
+        <div class="stat-block stat-core">
+          <span class="stat-label">CORE 核心耐久</span>
+          <b id="hp">20/20</b>
+          <div class="stat-meter core-meter"><span id="hp-bar"></span></div>
+        </div>
+        <div class="stat-block stat-res">
+          <span class="stat-label">CREDITS 資源</span>
+          <b id="money">⬡ 180</b>
+          <span class="stat-sub" id="kills-sub">擊破 0</span>
+        </div>
+      </div>
+    </header>
+
+    <section class="command-grid">
+      <article class="battlefield-panel">
+        <div class="strip top-telemetry">
+          <div class="station-id">
+            <strong>極地中繼站</strong>
+            <small>STATION 07 · 3D TACTICAL</small>
+          </div>
+          <div class="route-legend">
+            <span class="leg-plan">┄ 預計</span>
+            <span class="leg-live">━ 已放行</span>
+            <span class="leg-pow">⚡ 調電</span>
+          </div>
+          <div class="viewport-tools">
+            <div class="cam-group" role="group" aria-label="攝影機視角">
+              <button type="button" class="tool-btn active" data-cam="tactical" title="戰術斜角 (C)">戰術</button>
+              <button type="button" class="tool-btn" data-cam="top" title="高空俯視">俯視</button>
+              <button type="button" class="tool-btn" data-cam="cinematic" title="電影視角">電影</button>
+              <button type="button" class="tool-btn" id="cam-reset" title="重設視角 (R)">↺</button>
+            </div>
+            <button type="button" class="tool-btn active" id="sfx-toggle" title="音效開關 (M)">音效 開</button>
+            <button type="button" class="tool-btn active" id="bloom-toggle" title="HDR 光暈特效">光暈</button>
+          </div>
+        </div>
+
+        <div class="map-stage">
+          <div id="map"></div>
+
+          <!-- Cinematic tactical alert banner -->
+          <div id="banner" class="tactical-banner" aria-live="polite" hidden>
+            <span class="banner-tag" id="banner-tag">WAVE 01</span>
+            <strong id="banner-text">極地中繼站進入戰備</strong>
+          </div>
+
+          <!-- Start screen tactical mission overlay -->
+          <div id="briefing" class="stage-overlay briefing-overlay">
+            <div class="briefing-card">
+              <div class="briefing-kicker">STATION 07 // DEFENSE PROTOCOL</div>
+              <h2>極地中繼站防衛作戰</h2>
+              <p>你指揮 <strong>8 座防禦塔基座</strong> 與電力過載系統，<strong>岔口班長</strong> 負責即時分流上下路線與釋放批次。守住極地核心，撐過五波強襲。</p>
+              <div class="briefing-pills">
+                <span><strong>Q / W / E</strong> 切換砲塔</span>
+                <span><strong>1–8</strong> 快捷部署</span>
+                <span><strong>右鍵拖曳</strong> 旋轉 3D 戰場</span>
+              </div>
+              <button type="button" class="primary briefing-cta" id="briefing-start">▶ 啟動防衛協定</button>
+            </div>
+          </div>
+
+          <!-- End of match AAA mission debrief -->
+          <div id="debrief" class="stage-overlay debrief-overlay" hidden>
+            <div class="debrief-card">
+              <div class="debrief-kicker" id="debrief-kicker">MISSION DEBRIEF</div>
+              <div class="debrief-head">
+                <h2 id="debrief-title">防守成功</h2>
+                <div class="debrief-rank" id="debrief-rank">S</div>
+              </div>
+              <div class="debrief-metrics">
+                <div><span>核心剩餘</span><b id="debrief-hp">20 / 20</b></div>
+                <div><span>擊破敵軍</span><b id="debrief-kills">0</b></div>
+                <div><span>完成波次</span><b id="debrief-waves">05 / 05</b></div>
+                <div><span>作戰時長</span><b id="debrief-time">00:00</b></div>
+              </div>
+              <button type="button" class="primary debrief-cta" id="debrief-replay">↺ 再戰一局</button>
+            </div>
+          </div>
+
+          <div class="stage-controls-hint" aria-hidden="true">
+            右鍵旋轉 · 滾輪縮放 · 1–8 建造 · Q/W/E 選塔
+          </div>
+        </div>
+
+        <div id="guide">
+          <span class="guide-dot" aria-hidden="true"></span>
+          <span id="hint">守住核心，撐過五波攻勢。</span>
+          <button type="button" id="skip" hidden>略過</button>
+          <button type="button" class="primary" id="start">▶　開始防守</button>
+          <button type="button" id="replay" class="primary" hidden>再戰一局</button>
+        </div>
+
+        <div id="weapons"></div>
+      </article>
+
+      <aside class="command-deck">
+        <div class="row leader-head">
+          <div class="leader-avatar" aria-hidden="true">
+            <svg viewBox="0 0 60 60" width="48" height="48">
+              <path fill="#f2b857" d="M7 18 18 6H42L53 18V44L39 55H21L7 44Z"/>
+              <path fill="#101d27" d="M8 25H52L47 41H13ZM3 21H57V25H3ZM25 9H35L33 17H27Z"/>
+              <path stroke="#ffc266" stroke-width="4" stroke-linecap="round" d="M19 32H26M34 32H41M2 28V41M58 28V41"/>
+            </svg>
+          </div>
+          <div class="leader-meta">
+            <strong>岔口班長</strong>
+            <small id="status">規則備援</small>
+          </div>
+          <button type="button" hidden id="retry">重試</button>
+          <button type="button" id="voice">語音 關</button>
+        </div>
+
+        <div class="plan-card">
+          <div id="plan">首波預告　下路先行</div>
+          <div class="plan-progress"><span id="plan-bar"></span></div>
+          <div id="last">等待首次放行</div>
+        </div>
+
+        <div class="row" id="quick">
+          <button type="button">走上路</button>
+          <button type="button">走下路</button>
+          <button type="button">少放</button>
+        </div>
+
+        <form class="comms-form">
+          <input id="msg" maxlength="120" placeholder="給班長指令，例如「下路少放」">
+          <button type="submit">送出</button>
+        </form>
+
+        <div class="tactical-actions">
+          <div class="row">
+            <button type="button" id="take">接管閘門</button>
+            <select id="lane" aria-label="選擇路線">
+              <option value="lower">下路</option>
+              <option value="upper">上路</option>
+            </select>
+            <button type="button" id="power" title="調電增傷 +30% (P)">調電</button>
+            <button type="button" id="skill" title="釋放冰封脈衝 (F)">脈衝</button>
+          </div>
+          <div id="manual" class="manual-bar" hidden>
+            <label class="size-wrap" title="放行數量">
+              <span>批數</span>
+              <input id="size" type="number" min="1" max="6" value="2">
+            </label>
+            <button type="button" id="release">放行所選路線</button>
+            <button type="button" id="priority">集火重甲</button>
+          </div>
+        </div>
+
+        <div class="strip comms-strip">
+          <span>指揮紀錄</span>
+          <small>COMMS LOG</small>
+        </div>
+        <div id="log"></div>
+      </aside>
+    </section>
+  </main>
+  <script type="module" src="/main.ts"></script>
+</body>
+</html>
