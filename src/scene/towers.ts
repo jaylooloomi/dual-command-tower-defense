@@ -60,6 +60,8 @@ export interface TowersHandle {
     towers: TowerSnapshot[],
     opts: {
       selected: number | null
+      /** Keyboard range preview (Shift+digit): a pad to show without building. Outranks the mouse hover. */
+      preview: number | null
       hovered: number | null
       buildType: TowerType
       tutorialHint: boolean
@@ -77,6 +79,8 @@ export interface TowersHandle {
     onTowerBuilt?: (info: { slot: number; type: TowerType; level: number; upgraded: boolean; pos: THREE.Vector3 }) => void
   ) => void
   update: (time: number, dt: number) => void
+  /** One of every model that can appear later (3 types x 3 levels, ghosts, range ring), for shader warm-up. */
+  warmup: () => THREE.Group
   getPadWorldPosition: (slot: number) => THREE.Vector3
 }
 
@@ -305,14 +309,14 @@ export function createTowersSystem(textures: ProceduralTextures): TowersHandle {
       // Central levitating glowing cryo crystal
       const crystalMat = ghost
         ? matAccent
-        : new THREE.MeshPhysicalMaterial({
+        : new THREE.MeshStandardMaterial({
+            // Opaque on purpose: a transmissive material makes three.js render the
+            // whole scene a second time every frame (see perf notes in PR 5).
             color: '#a8ecff',
             emissive: '#4ac8ff',
             emissiveIntensity: 1.7 + level * 0.3,
             roughness: 0.12,
             metalness: 0.1,
-            transmission: 0.35,
-            thickness: 1.0,
           })
       const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.88 + level * 0.14, 0), crystalMat)
       crystal.scale.set(0.85, 1.45, 0.85)
@@ -630,6 +634,18 @@ export function createTowersSystem(textures: ProceduralTextures): TowersHandle {
   return {
     group,
     hitMeshes,
+    warmup() {
+      const g = new THREE.Group()
+      const types: TowerType[] = ['gun', 'slow', 'blast']
+      for (const type of types) {
+        for (let level = 1; level <= 3; level++) g.add(buildTowerMesh(type, level, false).root)
+        g.add(buildTowerMesh(type, 1, true).root)
+      }
+      const ring = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), rangeRing.material)
+      ring.rotation.x = -Math.PI / 2
+      g.add(ring)
+      return g
+    },
     getPadWorldPosition(slot: number) {
       const p = WORLD_PADS[slot]
       return new THREE.Vector3(p.x, PAD_Y, p.z)
@@ -750,8 +766,8 @@ export function createTowersSystem(textures: ProceduralTextures): TowersHandle {
         }
       }
 
-      // Range ring & holographic placement ghost preview
-      const focusSlot = opts.selected !== null ? opts.selected : opts.hovered
+      // Range ring & holographic placement ghost preview. Priority: selected tower, keyboard preview, mouse hover.
+      const focusSlot = opts.selected !== null ? opts.selected : opts.preview !== null ? opts.preview : opts.hovered
       if (focusSlot !== null && focusSlot >= 0 && focusSlot < WORLD_PADS.length) {
         const pad = WORLD_PADS[focusSlot]
         const existing = bySlot.get(focusSlot)
@@ -764,7 +780,7 @@ export function createTowersSystem(textures: ProceduralTextures): TowersHandle {
         rangeRing.uniforms.uOpacity.value = existing ? 0.92 : 0.72
 
         // Ghost preview only on empty hovered pad while playing
-        if (!existing && opts.hovered === focusSlot && opts.playing) {
+        if (!existing && opts.playing && (opts.preview === focusSlot || opts.hovered === focusSlot)) {
           ghostContainer.visible = true
           ghostContainer.position.set(pad.x, PAD_Y, pad.z)
           if (activeGhostType !== opts.buildType) {
