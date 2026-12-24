@@ -170,9 +170,110 @@ async function run(mobile){
  }catch(e){await screenshot('failure').catch(()=>{});throw e}
  finally{await page.close()}
 }
+// 暮光裂谷: pick the map, start, build one tower, release the first batch, reload and stay on the same map.
+async function twilight(mobile){
+ const viewport=mobile?{width:390,height:844}:{width:1440,height:900}
+ const name=mobile?'mobile':'desktop'
+ const page=await browser.newPage({viewport,isMobile:mobile,hasTouch:mobile})
+ await page.route(/^https:\/\/fonts\.(googleapis|gstatic)\.com\//,r=>r.abort())
+ if(slow)await page.addInitScript(gap=>{
+  const draw=window.requestAnimationFrame.bind(window)
+  window.requestAnimationFrame=fn=>setTimeout(()=>draw(fn),gap)
+ },1500)
+ page.setDefaultTimeout(slow?30000:6000)
+ let s
+ const rows=[]
+ result.tests.push({name:'ridge-'+name,viewport,rows})
+ const log=(test,info={})=>{
+  const row={test,tick:s?.tick,wave:s?.wave,...info}
+  rows.push(row);console.log('ridge-'+name,JSON.stringify(row));save()
+ }
+ page.on('pageerror',e=>{result.errors.push(e.message);console.error(e.message)})
+ page.on('websocket',ws=>{
+  if(!ws.url().endsWith('/play'))return
+  ws.on('framereceived',({payload})=>{
+   const data=JSON.parse(payload)
+   if(data.phase)s=data
+  })
+ })
+ const wait=async(fn,ms=T(5000))=>{
+  const until=Date.now()+ms
+  while(!fn()){
+   if(Date.now()>until)throw Error('Timeout '+fn+' '+JSON.stringify([s?.phase,s?.tick,s?.towers]))
+   await page.waitForTimeout(20)
+  }
+ }
+ const action=async(sel,opt={})=>page.locator(sel)[mobile?'tap':'click'](opt)
+ const pad=async i=>{
+  const pt=await page.evaluate(slot=>window.__stationProjectPad?.(slot),i)
+  assert(pt,'pad projection missing')
+  await action('canvas',{position:pt})
+ }
+ const label=()=>page.locator('canvas').getAttribute('aria-label')
+ const screenshot=async id=>page.screenshot({path:evidence+'/'+name+'-'+id+'.png'})
+ try{
+  await page.goto(base,{timeout:30000})
+  await wait(()=>s?.phase==='ready',T(15000))
+  await page.locator('canvas').waitFor()
+  await action('[data-map="ridge"]')
+  await page.locator('[data-map="ridge"][aria-pressed="true"]').waitFor()
+  assert.match(await label(),/暮光裂谷/)
+  log('picked ridge',{label:await label()})
+  if(mobile){
+   await page.evaluate(()=>document.activeElement?.blur())
+   await page.waitForTimeout(T(450))
+   await screenshot('briefing')
+   const sizes=await page.evaluate(()=>({width:document.documentElement.scrollWidth}))
+   log('briefing layout',sizes)
+   assert(sizes.width<=390)
+  }else{
+   // Ten switches must leave exactly one canvas, and the last pick still wins.
+   for(let i=0;i<10;i++)await action(`[data-map="${i%2?'ice':'ridge'}"]`)
+   await action('[data-map="ridge"]')
+   assert.equal(await page.locator('canvas').count(),1)
+   assert.match(await label(),/暮光裂谷/)
+   log('ten switches left one canvas',{canvases:await page.locator('canvas').count()})
+  }
+  await action('#start')
+  await wait(()=>s.phase==='playing')
+  assert.equal(s.ridge,true)
+  log('started on ridge',{ridge:s.ridge,plan:s.plan})
+  await action('#gun')
+  await pad(2)
+  await wait(()=>s.towers.some(t=>t.slot===2))
+  log('build',{slot:2,type:'gun'})
+  await wait(()=>s.last,T(20000))
+  assert.equal(s.last.lane,'lower')
+  log('first batch',{last:s.last})
+  if(mobile){
+   await page.evaluate(()=>{document.activeElement?.blur();scrollTo(0,0)})
+   await screenshot('play')
+   const sizes=await page.evaluate(()=>({width:document.documentElement.scrollWidth}))
+   log('play layout',sizes)
+   assert(sizes.width<=390)
+  }else{
+   for(const preset of ['tactical','top','cinematic']){
+    await action(`[data-cam="${preset}"]`)
+    await page.waitForTimeout(T(2500))
+    await screenshot('camera-'+preset)
+   }
+   s=undefined
+   await page.reload({timeout:30000})
+   await wait(()=>s?.phase==='playing'&&s.ridge===true,T(15000))
+   await page.locator('canvas').waitFor()
+   assert.match(await label(),/暮光裂谷/)
+   assert.equal(await page.locator('[data-map]').first().isVisible(),false)
+   log('reload kept ridge',{ridge:s.ridge,label:await label()})
+  }
+ }catch(e){await screenshot('failure').catch(()=>{});throw e}
+ finally{await page.close()}
+}
 try{
  for(const mobile of [false,true]){
   try{await run(mobile)}catch(e){console.error(e);result.errors.push((mobile?'mobile':'desktop')+': '+e.message)}
+ }
+ for(const mobile of [false,true]){
+  try{await twilight(mobile)}catch(e){console.error(e);result.errors.push('ridge-'+(mobile?'mobile':'desktop')+': '+e.message)}
  }
  result.pass=!result.errors.length
  if(!result.pass)process.exitCode=1

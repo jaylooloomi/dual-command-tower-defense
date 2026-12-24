@@ -43,7 +43,8 @@ export function mount(
   el: HTMLElement,
   map: SceneMap,
   onPad: (id: number) => void,
-  onHover?: (id: number | null) => void
+  onHover: ((id: number | null) => void) | undefined,
+  canvasLabel: string
 ): StationController {
   el.innerHTML = ''
   const palette = map.palette
@@ -73,7 +74,7 @@ export function mount(
   canvas.style.width = '100%'
   canvas.style.height = '100%'
   canvas.style.display = 'block'
-  canvas.setAttribute('aria-label', '極地中繼站 3D 戰術場域，點選加號建造防禦塔，右鍵拖曳旋轉視角')
+  canvas.setAttribute('aria-label', canvasLabel)
   el.appendChild(canvas)
 
   // Scene & Polar Twilight Atmosphere

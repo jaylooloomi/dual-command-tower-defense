@@ -1,5 +1,5 @@
-import { mount, type CameraPreset } from './map'
-import { iceMap } from './src/scene/maps'
+import { mount, type CameraPreset, type StationController } from './map'
+import { stationCopy, stationMaps, type StationId } from './src/scene/maps'
 import type { TowerType } from './src/scene/towers'
 import { audio } from './src/audio'
 
@@ -25,6 +25,10 @@ let waveStartTotal = 16
 let handedOver = false
 let windowStart = 0
 let windowEnd = 0
+// Which map is on screen. Before the start the player picks it (remembered per tab); after that the server's flag decides.
+let mapId: StationId = sessionStorage.getItem('station-map') === 'ridge' ? 'ridge' : 'ice'
+let station: StationController
+let cameraPreset: CameraPreset = 'tactical'
 
 const WEAPON_SPECS: Record<
   TowerType,
@@ -106,7 +110,40 @@ function pad(id: number) {
   draw()
 }
 
-const station = mount($('map'), iceMap, pad)
+// Texts that name the station (header, briefing, page title). The ice values are the original HTML.
+function applyCopy(id: StationId) {
+  const c = stationCopy[id]
+  document.title = c.title
+  document.querySelector<HTMLMetaElement>('meta[name="description"]')!.content = c.description
+  set('station-name', c.name)
+  set('station-tag', c.code + ' · 3D TACTICAL')
+  set('brand-sub', 'DUAL COMMAND // ' + c.english)
+  set('briefing-kicker', c.kicker)
+  set('briefing-title', c.briefingTitle)
+  $('briefing-lead').innerHTML = c.briefingLead
+  set('banner-text', c.banner)
+}
+
+function syncMapPicker() {
+  document.querySelectorAll<HTMLButtonElement>('[data-map]').forEach((btn) => {
+    const on = btn.dataset.map === mapId
+    btn.classList.toggle('active', on)
+    btn.setAttribute('aria-pressed', String(on))
+  })
+}
+
+// Tear the old scene down completely before the new one is built, so the WebGL context and textures are released.
+function mountStation(id: StationId) {
+  station?.dispose()
+  mapId = id
+  station = mount($('map'), stationMaps[id], pad, undefined, stationCopy[id].canvasLabel)
+  if (cameraPreset !== 'tactical') station.setCameraPreset(cameraPreset)
+  if (!bloom) station.setBloom(false)
+  applyCopy(id)
+  syncMapPicker()
+}
+
+mountStation(mapId)
 
 // Keyboard tactical shortcuts: 1-8 pads, Q/W/E weapon select, U upgrade, P power, F pulse, C cycle cam, R reset cam, M mute
 const camOrder: CameraPreset[] = ['tactical', 'top', 'cinematic']
@@ -114,6 +151,7 @@ let camIdx = 0
 
 function applyCamPreset(preset: CameraPreset) {
   camIdx = camOrder.indexOf(preset)
+  cameraPreset = preset
   station.setCameraPreset(preset)
   document.querySelectorAll<HTMLButtonElement>('[data-cam]').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.cam === preset)
@@ -173,6 +211,9 @@ function computeGrade(hp: number, won: boolean): string {
 
 function draw() {
   if (!s) return
+  // The server's flag decides the map once a match has started; before that the player's pick stands.
+  const want: StationId = s.phase === 'ready' ? mapId : s.ridge ? 'ridge' : 'ice'
+  if (want !== mapId) mountStation(want)
   // The gate window starts when the server sets a new deadline; takeover keeps it, so the bar never jumps back.
   if (s.deadlineTick !== windowEnd) {
     windowEnd = s.deadlineTick
@@ -198,7 +239,7 @@ function draw() {
       '雙路壓力升溫 · 活用班長改路',
       '警告：重甲單位現蹤 · 建議範圍塔或少放',
       '高強度強襲 · 啟用調電過載增傷',
-      '最終總攻 · 全力守住極地核心',
+      stationCopy[mapId].finalWave,
     ][s.wave - 1]
     showBanner(`WAVE 0${s.wave}`, waveSubtitle, s.wave >= 3 ? 'amber' : 'cyan', 3600)
   } else if (ready) {
@@ -222,8 +263,8 @@ function draw() {
   if (ended) {
     const won = s.phase === 'won'
     const grade = computeGrade(s.hp, won)
-    set('debrief-kicker', won ? 'MISSION ACCOMPLISHED // STATION 07 SECURED' : 'CRITICAL FAILURE // RELAY OFFLINE')
-    set('debrief-title', won ? '極地核心防守成功' : '中繼站核心失守')
+    set('debrief-kicker', won ? stationCopy[mapId].debriefKicker : 'CRITICAL FAILURE // RELAY OFFLINE')
+    set('debrief-title', won ? stationCopy[mapId].debriefTitle : '中繼站核心失守')
     set('debrief-rank', grade)
     $('debrief-rank').className = 'debrief-rank' + (won ? '' : ' fail')
     set('debrief-hp', `${s.hp} / 20`)
@@ -273,7 +314,7 @@ function draw() {
       : [
           '',
           '點 ＋ 建造，點塔升級（快捷鍵 1–8 / Q W E）',
-          '上路較長，可喊「走上路」爭取輸出時間',
+          stationCopy[mapId].upperHint,
           '重甲出現！喊「少放」分散火力壓力',
           '選路「調電」強化該路所有塔 +30% 傷害',
           '敵人逼近時施放「脈衝」冰封救場',
@@ -405,7 +446,7 @@ function draw() {
       const intro = document.createElement('div')
       const b = document.createElement('b')
       b.textContent = '通訊'
-      intro.append(b, '你管建造，我控閘。下路短，先在亮點部署火力。')
+      intro.append(b, stationCopy[mapId].lowerIntro)
       list.push(intro)
     }
     $('log').replaceChildren(...list)
@@ -432,7 +473,7 @@ const triggerStart = () => {
   type = 'gun'
   audio.unlock()
   audio.playUiTick()
-  send('start', { guided: true })
+  send('start', { guided: true, ridge: mapId === 'ridge' })
 }
 const triggerReplay = () => {
   selected = null
@@ -443,6 +484,19 @@ const triggerReplay = () => {
 }
 
 $('start').onclick = triggerStart
+
+// Map picker in the briefing. Only before the start; switching rebuilds the 3D scene.
+document.querySelectorAll<HTMLButtonElement>('[data-map]').forEach((btn) => {
+  btn.onclick = () => {
+    if (s && s.phase !== 'ready') return
+    const id = btn.dataset.map as StationId
+    audio.unlock()
+    audio.playUiTick()
+    sessionStorage.setItem('station-map', id)
+    if (id !== mapId) mountStation(id)
+    draw()
+  }
+})
 $('briefing-start').onclick = triggerStart
 $('replay').onclick = triggerReplay
 $('debrief-replay').onclick = triggerReplay
