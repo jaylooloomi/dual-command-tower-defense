@@ -2,7 +2,7 @@ name: game
 on:
   pull_request:
   push:
-    branches: [main, merge-5-controls]  # TEMP: remove merge-5-controls before the PR 5 handoff
+    branches: [main]
 permissions:
   contents: read
 jobs:
