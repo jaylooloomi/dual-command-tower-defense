@@ -110,8 +110,16 @@ export function createEnemiesSystem(textures: ProceduralTextures, map: SceneMap)
     return bossNameTex
   }
 
+  // Geometry shared by every enemy. It must outlive any single enemy, so disposeEntity skips it.
+  const sharedGeometries = new Set<THREE.BufferGeometry>([hpBgGeo, hpFillGeo, nameTagGeo])
+
   function disposeEntity(ent: EnemyEntity) {
     group.remove(ent.root)
+    // Each enemy builds its own body geometry, so release it here or it stays in GPU memory after the enemy is gone.
+    ent.root.traverse((obj) => {
+      const mesh = obj as THREE.Mesh
+      if (mesh.isMesh && !sharedGeometries.has(mesh.geometry)) mesh.geometry.dispose()
+    })
     ent.hullMat.dispose()
     ent.coreMat.dispose()
     ent.hpFillMat.dispose()

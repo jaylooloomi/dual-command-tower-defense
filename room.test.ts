@@ -201,7 +201,7 @@ test('slow hit preserves a longer pulse, then extends it when the tower lasts lo
  assert.equal(s.towers[0].shot,530)
  assert.equal(s.enemies[0].slow,580)
 })
-import {position,routes,ridge} from './geometry.ts'
+import {pads,position,routes,ridge} from './geometry.ts'
 for(const second of [false,true])for(const lane of ['upper','lower'] as const){
  test('every waypoint '+lane+' ridge='+second,()=>{
   const points=(second?ridge:routes)[lane]
@@ -314,4 +314,59 @@ test('tutorial waiting moves the progress window start with the tick',()=>{
   assert.equal(s.openedTick,s.tick)
  }
  assert.equal(s.openedTick,50)
+})
+// Targeting checks for wave 5, when the icebreaker arrives. Ranges and cooldowns copy the weapon table in room.ts.
+const RANGE={gun:180,slow:165,blast:145} as Record<string,number>
+const DELAY={gun:10,slow:15,blast:30} as Record<string,number>
+const armorRank=(e:{heavy?:boolean,boss?:boolean})=>e.boss?2:e.heavy?1:0
+function economy(s:{towers:{slot:number,level:number}[],money:number},human:(type:string,args?:object)=>void){
+ if(!s.towers.some(t=>t.slot===2)&&s.money>=70)human('build',{slot:2,tower:'slow'})
+ const tower=s.towers.find(t=>t.level===1)??s.towers.find(t=>t.level===2)
+ if(tower&&s.money>=tower.level*60)human('upgrade',{slot:tower.slot})
+}
+// Plays the normal wave 1 to 4 economy until wave 5 starts. Nothing is placed by hand on the field.
+function reachWaveFive(priority:'first'|'strong'){
+ const {s,human,advance}=fixture(false)
+ human('set_priority',{priority})
+ human('build',{slot:0,tower:'gun'})
+ human('build',{slot:1,tower:'blast'})
+ for(let i=0;i<12000&&s.wave<5&&s.phase==='playing';i++){economy(s,human);advance(1)}
+ assert.equal(s.wave,5)
+ return {s,human,advance}
+}
+// Checks every tower shot against the rule after each tick. A tower that is ready with an enemy in range must fire,
+// and the enemy it picks must be the best one in range by the current priority.
+function checkTargeting(priority:'first'|'strong'){
+ const {s,human,advance}=reachWaveFive(priority)
+ const stats={sawBoss:false,bossTargets:0,plainFires:0}
+ const beats=(o:{p:number,heavy?:boolean,boss?:boolean},c:{p:number,heavy?:boolean,boss?:boolean})=>
+  priority==='first'?o.p>c.p:armorRank(o)>armorRank(c)||(armorRank(o)===armorRank(c)&&o.p>c.p)
+ for(let i=0;i<12000&&s.phase==='playing';i++){
+  economy(s,human)
+  const shots=s.towers.map(t=>t.shot)
+  advance(1)
+  assert.equal(s.priority,priority,'the priority mode must not change by itself')
+  if(s.enemies.some(e=>e.boss))stats.sawBoss=true
+  s.towers.forEach((t,k)=>{
+   const inRange=s.enemies.filter(e=>e.p>=0&&e.hp>0&&Math.hypot(position(e.lane,e.p,s.ridge).x-pads[t.slot].x,position(e.lane,e.p,s.ridge).y-pads[t.slot].y)<=RANGE[t.type])
+   const ready=s.tick-shots[k]>=DELAY[t.type]
+   if(ready&&inRange.length)assert.equal(t.shot,s.tick,'a ready tower with an enemy in range must fire')
+   if(t.shot!==s.tick)return
+   const chosen=s.enemies.find(e=>e.id===t.target)
+   if(!chosen)return // killed or breached on this tick, so the target was already picked
+   assert(!inRange.some(o=>beats(o,chosen)),'a better target was in range')
+   if(priority==='strong'&&armorRank(chosen)>0)stats.bossTargets++
+   if(priority==='strong'&&inRange.every(o=>armorRank(o)===0))stats.plainFires++
+  })
+ }
+ assert.equal(stats.sawBoss,true,'the icebreaker must appear in wave 5')
+ return stats
+}
+test('focus front keeps front-first targeting after the icebreaker arrives',()=>{
+ checkTargeting('first')
+})
+test('focus armor targets armor in range first and keeps firing at plain enemies when no armor is in range',()=>{
+ const stats=checkTargeting('strong')
+ assert(stats.bossTargets>0,'the icebreaker or heavy armor must be targeted when in range')
+ assert(stats.plainFires>0,'towers must keep firing at plain enemies when no armor is in range')
 })

@@ -1256,6 +1256,10 @@ html.calm #plan-bar {
   .briefing-cta {
     height: 36px;
     font-size: 13.5px;
+    /* Stays in view even if a font runs wider and the card has to scroll */
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
   }
   #guide {
     padding: 6px 10px;
