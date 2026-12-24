@@ -229,7 +229,7 @@ async function twilight(mobile){
  if(slow)await page.addInitScript(gap=>{
   const draw=window.requestAnimationFrame.bind(window)
   window.requestAnimationFrame=fn=>setTimeout(()=>draw(fn),gap)
- },1500)
+ },5000)
  page.setDefaultTimeout(slow?30000:6000)
  let s
  const rows=[]
