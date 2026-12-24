@@ -121,7 +121,10 @@ function applyCamPreset(preset: CameraPreset) {
 }
 
 window.addEventListener('keydown', (e) => {
-  if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.repeat) return
+  // Focused form fields (including the volume slider) keep their keys, except M on the slider
+  const onVolumeSlider = e.target === $('volume') && e.key.toLowerCase() === 'm'
+  const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement
+  if ((typing && !onVolumeSlider) || e.repeat) return
   if (/^[1-8]$/.test(e.key)) {
     pad(+e.key - 1)
     return
@@ -153,12 +156,7 @@ window.addEventListener('keydown', (e) => {
   } else if (k === 'c') {
     applyCamPreset(camOrder[(camIdx + 1) % camOrder.length])
   } else if (k === 'm') {
-    const on = audio.toggle()
-    const btn = $('sfx-toggle')
-    if (btn) {
-      btn.textContent = on ? '音效 開' : '音效 關'
-      btn.classList.toggle('active', on)
-    }
+    toggleSfx()
   } else if (k === 'escape' && selected !== null) {
     selected = null
     draw()
@@ -492,12 +490,37 @@ document.querySelectorAll<HTMLButtonElement>('[data-cam]').forEach((btn) => {
 })
 $('cam-reset').onclick = () => station.resetCamera()
 
-$('sfx-toggle').onclick = () => {
-  audio.unlock()
-  const on = audio.toggle()
+// SFX button and volume slider share one state: the audio engine owns it and remembers it in localStorage
+const volumeSlider = $('volume') as HTMLInputElement
+
+function syncSfx() {
+  const on = audio.isEnabled()
   set('sfx-toggle', on ? '音效 開' : '音效 關')
   $('sfx-toggle').classList.toggle('active', on)
+  volumeSlider.value = String(audio.volume())
 }
+
+function toggleSfx() {
+  audio.unlock()
+  audio.toggle()
+  syncSfx()
+}
+
+$('sfx-toggle').onclick = toggleSfx
+
+volumeSlider.addEventListener('input', () => {
+  audio.unlock()
+  audio.setVolume(Number(volumeSlider.value))
+  syncSfx()
+})
+// Release remembers a non-zero volume and plays one short test shot (throttled inside the engine)
+volumeSlider.addEventListener('change', () => {
+  audio.commitVolume()
+  audio.preview()
+})
+// After a mouse or touch drag, drop focus so 1–8 and Q/W/E shortcuts work again
+volumeSlider.addEventListener('pointerup', () => volumeSlider.blur())
+syncSfx()
 
 $('bloom-toggle').onclick = () => {
   bloom = !bloom
