@@ -513,6 +513,8 @@ export function mount(
         }
       })
       textures.dispose()
+      sunLight.shadow.dispose()
+      vfx.dispose()
       envTarget.dispose()
       outputPass.dispose()
       bloomPass.dispose()
