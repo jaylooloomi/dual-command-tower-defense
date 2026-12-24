@@ -1281,7 +1281,7 @@ html.calm #plan-bar {
     flex-wrap: wrap;
   }
   #weapons button.weapon-card {
-    height: 66px;
+    height: 82px;
     padding: 6px;
     flex-direction: column;
     justify-content: center;

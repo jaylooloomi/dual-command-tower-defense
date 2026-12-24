@@ -358,7 +358,8 @@ function draw(remote = false) {
         : '下一批試「少放」或「走上路」。'
       : [
           '',
-          '點 ＋ 建造，點塔升級（快捷鍵 1–8 / Q W E，Shift＋1–8 看射程）',
+          // Phones have no keyboard, so the shortcut hint is left out below 600 px.
+          matchMedia('(max-width: 600px)').matches ? '點 ＋ 建造，點塔升級' : '點 ＋ 建造，點塔升級（快捷鍵 1–8 / Q W E，Shift＋1–8 看射程）',
           stationCopy[mapId].upperHint,
           '重甲出現！喊「少放」分散火力壓力',
           '選路「調電」強化該路所有塔 +30% 傷害',

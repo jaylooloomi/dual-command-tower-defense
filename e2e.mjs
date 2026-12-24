@@ -280,6 +280,17 @@ async function run(mobile){
    const sizes=await page.evaluate(()=>({width:document.documentElement.scrollWidth,height:document.documentElement.scrollHeight}))
    log('layout',sizes)
    assert(sizes.width<=390)
+   // Tower cards: the icon and the price sit fully inside each card, and the price keeps 5 px from the bottom edge.
+   const cards=await page.evaluate(()=>[...document.querySelectorAll('#weapons button.weapon-card')].map(b=>{
+    const r=b.getBoundingClientRect(),i=b.querySelector('.weapon-icon').getBoundingClientRect(),c=b.querySelector('.weapon-cost').getBoundingClientRect()
+    return {top:r.top,bottom:r.bottom,iconTop:i.top,iconBottom:i.bottom,costTop:c.top,costBottom:c.bottom}
+   }))
+   assert.equal(cards.length,3,'three tower cards')
+   for(const c of cards){
+    assert(c.iconTop>=c.top&&c.iconBottom<=c.bottom,'icon outside its card: '+JSON.stringify(c))
+    assert(c.costTop>=c.top&&c.costBottom<=c.bottom-5,'price too close to the card edge: '+JSON.stringify(c))
+   }
+   log('tower cards fit',{cards})
    // The local playtest bar wraps inside 390 px and sits below the game, not over it.
    const bar=await page.locator('#playtest').boundingBox(),stage=await page.locator('canvas').boundingBox()
    assert(bar.x>=0&&bar.x+bar.width<=390,'playtest bar wider than the phone: '+JSON.stringify(bar))

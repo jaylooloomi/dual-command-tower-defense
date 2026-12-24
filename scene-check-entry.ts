@@ -171,6 +171,7 @@ async function run() {
   station.setBloom(false)
   await play('bloom off, top camera', { towers: [tower(0, 'slow', 3, shot++, aim)], enemies: [enemy(6, 'lower', 0.5)] })
   station.setBloom(true)
+  station.setMotion(false)
   station.setCameraPreset('tactical')
   await play('full motion again, bloom on', { towers: [tower(1, 'blast', 3, shot++, aim)], enemies: [enemy(7, 'upper', 0.6)] })
 
