@@ -220,6 +220,42 @@ test('rule mode wins five waves on 暮光裂谷 with towers',()=>{
  assert.equal(s.phase,'won')
  assert.equal(s.wave,5)
 })
+// A command built from the room's live state, so it still works after a reset replaced the state object
+const send=(room:Room,role:'human'|'agent',type:string,args={})=>room.command(role,{type,roomId:room.s.roomId,commandId:crypto.randomUUID(),expiresAtTick:room.s.tick+200,basedOnSeq:room.s.seq,...args})
+test('lobby returns a won or lost room to the briefing on the same map, then either map can start',()=>{
+ for(const outcome of ['lost','won'] as const){
+  const room=new Room()
+  assert.equal(send(room,'human','start',{ridge:true}).ok,true)
+  const s=()=>room.s
+  if(outcome==='lost'){
+   room.s.hp=0
+   room.tick()
+  }else{
+   send(room,'human','build',{slot:2,tower:'gun'})
+   send(room,'human','build',{slot:1,tower:'blast'})
+   for(let i=0;i<12000&&room.s.phase==='playing';i++){
+    if(!room.s.towers[2]&&room.s.money>=70)send(room,'human','build',{slot:0,tower:'slow'})
+    const tw=room.s.towers.find(t=>t.level===1)??room.s.towers.find(t=>t.level===2)
+    if(tw&&room.s.money>=tw.level*60)send(room,'human','upgrade',{slot:tw.slot})
+    room.tick()
+   }
+  }
+  assert.equal(s().phase,outcome)
+  assert.equal(send(room,'agent','lobby').ok,false,'agent cannot send lobby')
+  assert.equal(send(room,'human','lobby').ok,true)
+  assert.equal(s().phase,'ready')
+  assert.equal(s().ridge,true)
+  assert.equal(s().hp,20)
+  assert.equal(s().wave,1)
+  assert.equal(s().towers.length,0)
+  assert.equal(s().enemies.length,0)
+  assert.equal(s().money,180)
+  assert.equal(send(room,'human','start',{ridge:false}).ok,true)
+  assert.equal(s().ridge,false)
+  assert.equal(s().phase,'playing')
+  assert.equal(send(room,'human','lobby').ok,false,'lobby during a fight is rejected')
+ }
+})
 test('rule mode loses on 暮光裂谷 without towers',()=>{
  const {s,advance}=fixture(true)
  advance(12000)

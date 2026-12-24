@@ -510,10 +510,27 @@ document.querySelectorAll<HTMLButtonElement>('[data-map]').forEach((btn) => {
 $('briefing-start').onclick = triggerStart
 $('replay').onclick = triggerReplay
 $('debrief-replay').onclick = triggerReplay
-// Back to the briefing so the other map can be picked; the picker remembers this tab's last choice
+// Back to the briefing on the same connection, so the other map can be picked. The server resets the room to a
+// fresh briefing on this map; the screen state below is cleared to match a first visit.
+function backToBriefing() {
+  selected = null
+  type = 'gun'
+  key = ''
+  previous = ''
+  lastWaveBanner = 0
+  lastDangerTick = -999
+  windowStart = 0
+  windowEnd = 0
+  clearTimeout(bannerTimer)
+  const banner = $('banner')
+  if (banner) banner.hidden = true
+  sessionStorage.setItem('station-map', mapId)
+}
 $('debrief-switch').onclick = () => {
-  sessionStorage.removeItem('seat')
-  location.reload()
+  audio.unlock()
+  audio.playUiTick()
+  backToBriefing()
+  send('lobby')
 }
 
 $('skip').onclick = () => send('skip')
