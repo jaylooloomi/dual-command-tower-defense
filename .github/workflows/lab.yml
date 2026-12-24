@@ -1,4 +1,4 @@
-# Temporary: proves the first map did not change in PR 2a. Never merged.
+# Temporary: tests whether the browser's drawing process starves the game server on Windows. Never merged.
 name: lab
 on:
   push:
@@ -6,30 +6,36 @@ on:
 permissions:
   contents: read
 jobs:
-  scene:
+  lab:
+    name: ${{ matrix.os }} ${{ matrix.setup.name }}
     strategy:
       fail-fast: false
       matrix:
-        side: [main, branch, broken-sign, broken-colour, broken-route, leak-main, leak-branch]
-    runs-on: ubuntu-latest
-    timeout-minutes: 12
+        os: [ubuntu-latest, windows-latest]
+        setup:
+          - {name: as-pushed+low, args: '--use-angle=swiftshader --enable-unsafe-swiftshader', gap: 1500, speed: 1, prio: '10'}
+          - {name: page-on-cpu+gap1500+low, args: '--use-angle=swiftshader-webgl --enable-unsafe-swiftshader', gap: 1500, speed: 1, prio: '10'}
+          - {name: page-on-cpu+gap1500+low+x3, args: '--use-angle=swiftshader-webgl --enable-unsafe-swiftshader', gap: 1500, speed: 3, prio: '10'}
+          - {name: page-on-cpu+low, args: '--use-angle=swiftshader-webgl --enable-unsafe-swiftshader', gap: 0, speed: 1, prio: '10'}
+          - {name: page-on-cpu+gap5000, args: '--use-angle=swiftshader-webgl --enable-unsafe-swiftshader', gap: 5000, speed: 1, prio: ''}
+          - {name: page-on-cpu+gap5000+low, args: '--use-angle=swiftshader-webgl --enable-unsafe-swiftshader', gap: 5000, speed: 1, prio: '10'}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 14
     steps:
       - uses: actions/checkout@v4
-        with: {fetch-depth: 0}
       - uses: actions/setup-node@v4
         with: {node-version: 24, cache: npm}
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
-      - run: node lab2a/run.mjs ${{ matrix.side }}
-      - if: "!startsWith(matrix.side, 'leak')"
-        uses: actions/upload-artifact@v4
-        with: {name: "scene-${{ matrix.side }}", path: out/}
-  compare:
-    needs: scene
-    if: always()
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: {pattern: scene-*, path: out, merge-multiple: true}
-      - run: node lab2a/compare.mjs
+      - if: runner.os == 'Linux'
+        run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+        env:
+          LAB_ARGS: ${{ matrix.setup.args }}
+          LAB_GAP: ${{ matrix.setup.gap }}
+          LAB_SPEED: ${{ matrix.setup.speed }}
+          LAB_PRIO: ${{ matrix.setup.prio }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lab-${{ matrix.os }}-${{ matrix.setup.name }}
+          path: test-results/

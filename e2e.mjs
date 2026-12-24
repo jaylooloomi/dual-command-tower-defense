@@ -1,6 +1,7 @@
 import {chromium} from 'playwright'
 import {mkdirSync,writeFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
+import os from 'node:os'
 import {pads} from './geometry.ts'
 const base=process.env.GAME_URL||'http://127.0.0.1:5189'
 const evidence=process.env.OUTPUT_DIR||'test-results'
@@ -89,6 +90,9 @@ async function run(mobile){
  }
  const screenshot=async id=>page.screenshot({path:evidence+'/'+name+'-'+id+'.png'})
  const cdp=await browser.newBrowserCDPSession(),cpu=async()=>(await cdp.send('SystemInfo.getProcessInfo')).processInfo
+ const priorities=async()=>{const o={test:os.getPriority()};for(const p of await cpu())try{o[p.type]=os.getPriority(p.id)}catch(e){o[p.type]=e.code}return JSON.stringify(o)}
+ console.log('LAB priority before',name,await priorities())
+ if(process.env.LAB_PRIO){for(const p of await cpu())if(p.type==='GPU')os.setPriority(p.id,+process.env.LAB_PRIO);console.log('LAB priority after',name,await priorities())}
  let c0,t0,tick0
  const lab=async()=>{if(!c0)return;const c1=await cpu(),sec=(Date.now()-t0)/1000,use={};for(const p of c1){const q=c0.find(x=>x.id===p.id);use[p.type]=+((use[p.type]||0)+(p.cpuTime-(q?.cpuTime||0))/sec).toFixed(2)}
   console.log('LAB',name,JSON.stringify({seconds:Math.round(sec),ticksPerSecond:+((s.tick-tick0)/sec).toFixed(1),framesPerSecond:+(await page.evaluate(()=>window.labFrames).catch(()=>NaN)/sec).toFixed(2),coresUsed:use}))}
