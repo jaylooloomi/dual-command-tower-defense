@@ -418,6 +418,9 @@ export function mount(
 
   function animate(now: number) {
     rafId = requestAnimationFrame(animate)
+    // Counts drawn frames for e2e.mjs (drawFrames). Other rAF users, such as the playtest log, do not count.
+    const hooks = window as unknown as { __stationFrames?: number }
+    hooks.__stationFrames = (hooks.__stationFrames ?? 0) + 1
     const dt = Math.min(0.05, Math.max(0.001, (now - lastNow) / 1000))
     lastNow = now
     elapsed += dt

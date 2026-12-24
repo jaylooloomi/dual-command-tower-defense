@@ -29,15 +29,13 @@ async function run(mobile){
  const page=await browser.newPage({viewport,isMobile:mobile,hasTouch:mobile})
  await page.route(/^https:\/\/fonts\.(googleapis|gstatic)\.com\//,r=>r.abort())
  // Without a GPU, drawing takes all the CPU and the game server starves, so CI draws a frame every 5 s,
- // unless drawFrames(n) asks for n frames at full speed. window.framesRun counts the frames the game actually drew.
+ // unless drawFrames(n) asks for n frames at full speed. window.__stationFrames counts the game's own frames.
  if(slow)await page.addInitScript(gap=>{
   const draw=window.requestAnimationFrame.bind(window)
   window.fastFrames=0
-  window.framesRun=0
   window.requestAnimationFrame=fn=>{
-   const frame=t=>{window.framesRun++;fn(t)}
-   if(window.fastFrames>0){window.fastFrames--;return draw(frame)}
-   return setTimeout(()=>draw(frame),gap)
+   if(window.fastFrames>0){window.fastFrames--;return draw(fn)}
+   return setTimeout(()=>draw(fn),gap)
   }
  },5000)
  page.setDefaultTimeout(slow?30000:6000)
@@ -107,9 +105,9 @@ async function run(mobile){
  // needs real frames. Locally it only waits.
  const drawFrames=async n=>{
   if(!slow)return page.waitForTimeout(1500)
-  const from=await page.evaluate(()=>window.framesRun)
+  const from=await page.evaluate(()=>window.__stationFrames??0)
   await page.evaluate(n=>{window.fastFrames=n},n)
-  await page.waitForFunction(([from,n])=>window.framesRun>=from+n,[from,n],{timeout:T(120000),polling:100})
+  await page.waitForFunction(([from,n])=>(window.__stationFrames??0)>=from+n,[from,n],{timeout:T(120000),polling:100})
  }
  // Clicks, then waits for the result. In CI only, a click the server rejected as expired or stale is clicked again (up to 3 times).
  const RETRYABLE=['指令已過期','局面已更新']
