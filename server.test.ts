@@ -46,4 +46,12 @@ test('a 2048-byte frame is accepted; a 2049-byte frame disconnects only its send
  const live=await state()
  assert.equal(live.roomId,s.roomId)
  assert((await state()).tick>live.tick)
+ const closed=once(b.ws,'close')
+ const next=await join(b.key)
+ const [code]=await closed
+ assert.equal(code,4001,'displaced tab must stop reconnecting')
+ assert.equal(next.key,b.key)
+ const snapshot=async()=>JSON.parse(String((await once(next.ws,'message'))[0]))
+ assert.equal((await snapshot()).roomId,s.roomId)
+ assert((await snapshot()).tick>live.tick)
 })

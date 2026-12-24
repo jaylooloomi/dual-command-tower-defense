@@ -22,6 +22,9 @@ let lastWaveBanner = 0
 let lastDangerTick = -999
 let bannerTimer: number | undefined
 let waveStartTotal = 16
+let handedOver = false
+let windowStart = 0
+let windowEnd = 0
 
 const WEAPON_SPECS: Record<
   TowerType,
@@ -78,7 +81,7 @@ function showBanner(tag: string, text: string, variant: 'cyan' | 'amber' | 'dang
 }
 
 function send(cmdType: string, data = {}) {
-  if (!s || ws.readyState !== 1) return
+  if (handedOver || !s || ws.readyState !== 1) return
   audio.unlock()
   ws.send(
     JSON.stringify({
@@ -177,6 +180,11 @@ function computeGrade(hp: number, won: boolean): string {
 
 function draw(remote = false) {
   if (!s) return
+  // The gate window starts when the server sets a new deadline; takeover keeps it, so the bar never jumps back.
+  if (s.deadlineTick !== windowEnd) {
+    windowEnd = s.deadlineTick
+    windowStart = s.tick
+  }
   skip = !s.guided
   station.update({ ...s, skip }, selected, type)
 
@@ -279,7 +287,7 @@ function draw(remote = false) {
         ][s.wave]
   )
 
-  set('status', s.manual ? '已接管 · 手動控閘' : s.agentStatus || '規則備援')
+  set('status', handedOver ? '已移交' : s.manual ? '已接管 · 手動控閘' : s.agentStatus || '規則備援')
 
   // Gate Plan + Animated Countdown Progress Bar
   const planText = ready
@@ -307,8 +315,8 @@ function draw(remote = false) {
       const pct = Math.max(0, Math.min(100, (1 - remTicks / windowTicks) * 100))
       planBar.style.width = pct + '%'
     } else if (live && s.manual && s.remaining) {
-      const remTicks = Math.max(0, s.deadlineTick - s.tick)
-      planBar.style.width = Math.max(0, Math.min(100, (1 - remTicks / 200) * 100)) + '%'
+      const span = Math.max(1, windowEnd - windowStart)
+      planBar.style.width = Math.max(0, Math.min(100, ((s.tick - windowStart) / span) * 100)) + '%'
     } else {
       planBar.style.width = '0%'
     }
@@ -475,6 +483,7 @@ document.querySelector('form')!.onsubmit = (e) => {
 }
 
 $('voice').onclick = () => {
+  if (handedOver) return
   if (!window.speechSynthesis) return set('voice', '無語音')
   voice = !voice
   speechSynthesis.cancel()
@@ -501,6 +510,20 @@ $('bloom-toggle').onclick = () => {
   $('bloom-toggle').classList.toggle('active', bloom)
 }
 
+// Another tab took this match (server closes with 4001). Stop reconnecting, stop voice, and leave the match to that tab.
+function handOver() {
+  handedOver = true
+  sessionStorage.removeItem('seat')
+  voice = false
+  window.speechSynthesis?.cancel()
+  set('voice', '語音 關')
+  $('voice').classList.remove('active')
+  set('net', '已移交')
+  set('status', '已移交')
+  $('handover').hidden = false
+}
+$('handover-new').onclick = () => location.reload()
+
 // WebSocket session connection with auto-resume
 function connect() {
   const proto = location.protocol === 'https:' ? 'wss://' : 'ws://'
@@ -516,7 +539,8 @@ function connect() {
     s = v
     draw(true)
   }
-  ws.onclose = () => {
+  ws.onclose = (e) => {
+    if (e.code === 4001) return handOver()
     set('net', '重連中')
     window.speechSynthesis?.cancel()
     setTimeout(connect, 600)
