@@ -96,18 +96,29 @@ export class TacticalAudioEngine {
     return this.masterGain ? this.masterGain.gain.value : null
   }
 
+  /** Live update while the slider moves. Does not change the remembered volume. */
   setVolume(value: number): void {
     const finite = Number.isFinite(value) ? value : DEFAULT_VOLUME
     this.volumeLevel = Math.round(Math.max(0, Math.min(100, finite)))
-    if (this.volumeLevel > 0) this.lastVolume = this.volumeLevel
     this.write(VOLUME_KEY, String(this.volumeLevel))
-    this.write(LAST_VOLUME_KEY, String(this.lastVolume))
     this.applyLevel()
   }
 
-  /** Mutes to 0, or restores the last non-zero volume. Returns whether sound is now on. */
+  /** Called when the slider is released. A non-zero volume becomes the one that "sound on" restores. */
+  commitVolume(): void {
+    if (this.volumeLevel === 0) return
+    this.lastVolume = this.volumeLevel
+    this.write(LAST_VOLUME_KEY, String(this.lastVolume))
+  }
+
+  /** Mutes to 0 (remembering the volume first), or restores the remembered volume. Returns whether sound is now on. */
   toggle(): boolean {
-    this.setVolume(this.volumeLevel > 0 ? 0 : this.lastVolume)
+    if (this.volumeLevel > 0) {
+      this.commitVolume()
+      this.setVolume(0)
+    } else {
+      this.setVolume(this.lastVolume)
+    }
     return this.isEnabled()
   }
 
@@ -118,11 +129,7 @@ export class TacticalAudioEngine {
       this.ctx = ctx
       this.masterGain = ctx.createGain()
       this.masterGain.gain.value = this.level()
-      const limiter = ctx.createDynamicsCompressor()
-      limiter.threshold.value = -12
-      limiter.knee.value = 6
-      limiter.ratio.value = 8
-      this.masterGain.connect(limiter).connect(ctx.destination)
+      this.masterGain.connect(ctx.destination)
 
       // Pre-generate 2 seconds of white noise for wind, blasts, and rail transients
       const len = ctx.sampleRate * 2
@@ -213,11 +220,17 @@ export class TacticalAudioEngine {
     return this.ctx
   }
 
-  /** A stereo panner feeding the master bus, so a sound can sit left or right. */
+  /**
+   * A stereo panner feeding the master bus, so a sound can sit left or right.
+   * The √2 gain makes a centred sound as loud as before, and a panned one no quieter.
+   */
   private panner(ctx: AudioContext, pan: number): AudioNode {
     const node = ctx.createStereoPanner()
     node.pan.value = Math.max(-1, Math.min(1, pan))
-    node.connect(this.masterGain!)
+    const boost = ctx.createGain()
+    boost.gain.value = Math.SQRT2
+    node.connect(boost)
+    boost.connect(this.masterGain!)
     return node
   }
 

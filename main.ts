@@ -503,8 +503,11 @@ volumeSlider.addEventListener('input', () => {
   audio.setVolume(Number(volumeSlider.value))
   syncSfx()
 })
-// Release plays one short test shot (throttled inside the engine)
-volumeSlider.addEventListener('change', () => audio.preview())
+// Release remembers a non-zero volume and plays one short test shot (throttled inside the engine)
+volumeSlider.addEventListener('change', () => {
+  audio.commitVolume()
+  audio.preview()
+})
 // After a mouse or touch drag, drop focus so 1–8 and Q/W/E shortcuts work again
 volumeSlider.addEventListener('pointerup', () => volumeSlider.blur())
 syncSfx()

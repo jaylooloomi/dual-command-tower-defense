@@ -32,7 +32,6 @@ function fakeContext(){
  const ctx:any={
   sampleRate:48000,currentTime:0,state:'running',destination:new Node(),counts,panners,
   createGain(){const g:any=new Node();g.gain=new Param();return g},
-  createDynamicsCompressor(){const c:any=new Node();c.threshold=new Param();c.knee=new Param();c.ratio=new Param();return c},
   createBuffer(_ch:number,len:number){return {getChannelData:()=>new Float32Array(len)}},
   createBufferSource(){counts.sources++;const s:any=new Node();s.start=()=>{};s.stop=()=>{};return s},
   createBiquadFilter(){const f:any=new Node();f.type='lowpass';f.frequency=new Param();f.Q=new Param();return f},
@@ -152,13 +151,50 @@ test('silent while the page is in the background',()=>{
 
 test('saved settings persist across engines',()=>{
  const storage=fakeStorage()
- makeEngine({storage}).engine.setVolume(30)
+ const first=makeEngine({storage}).engine
+ first.setVolume(30)
+ first.commitVolume()
  assert.equal(storage.data.get(VOLUME_KEY),'30')
  const reloaded=makeEngine({storage}).engine
  assert.equal(reloaded.volume(),30)
  reloaded.setVolume(0)
+ reloaded.commitVolume()
  assert.equal(makeEngine({storage}).engine.volume(),0)
  assert.equal(makeEngine({storage}).engine.toggle(),true)
+ assert.equal(makeEngine({storage}).engine.volume(),30)
+})
+
+test('dragging down to zero keeps the volume from before the drag',()=>{
+ const storage=fakeStorage()
+ const {engine}=makeEngine({storage})
+ engine.setVolume(80)
+ engine.commitVolume()
+ for(const v of [61,40,22,9,1,0]) engine.setVolume(v)
+ engine.commitVolume()
+ assert.equal(engine.volume(),0)
+ assert.equal(engine.toggle(),true)
+ assert.equal(engine.volume(),80)
+})
+
+test('after a drag to zero and a reload, turning sound on returns to 80',()=>{
+ const storage=fakeStorage()
+ const {engine}=makeEngine({storage})
+ engine.setVolume(80)
+ engine.commitVolume()
+ for(const v of [61,40,22,9,1,0]) engine.setVolume(v)
+ engine.commitVolume()
+ const reloaded=makeEngine({storage}).engine
+ assert.equal(reloaded.volume(),0)
+ assert.equal(reloaded.toggle(),true)
+ assert.equal(reloaded.volume(),80)
+})
+
+test('muting remembers the volume from before the mute, even if not released',()=>{
+ const {engine}=makeEngine()
+ engine.setVolume(61)
+ assert.equal(engine.toggle(),false)
+ assert.equal(engine.toggle(),true)
+ assert.equal(engine.volume(),61)
 })
 
 test('corrupt saved volume falls back to the default 100',()=>{
