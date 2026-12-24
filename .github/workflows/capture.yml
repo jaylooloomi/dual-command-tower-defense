@@ -7,6 +7,10 @@ permissions:
   contents: read
 jobs:
   capture:
+    strategy:
+      fail-fast: false
+      matrix:
+        shot: [icebreaker-ice]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -18,10 +22,10 @@ jobs:
       - run: npm ci
       - run: npx vite build
       - run: npx playwright install --with-deps chromium
-      - run: node capture.mjs test-results/capture
+      - run: node capture.mjs test-results/capture ${{ matrix.shot }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: capture-images
+          name: capture-${{ matrix.shot }}
           path: test-results/capture/
           if-no-files-found: error
