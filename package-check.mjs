@@ -15,7 +15,8 @@ const out=process.env.OUTPUT_DIR||'test-results'
 mkdirSync(out,{recursive:true})
 const cwd=mkdtempSync(join(tmpdir(),'Dual Command 試玩-'))
 const system=join(process.env.SystemRoot,'System32')
-execFileSync(join(system,'tar.exe'),['-xf',archive,'-C',cwd],{windowsHide:true})
+// tar.exe reads arguments in the ANSI code page, so the Chinese folder name is passed as the working directory instead.
+execFileSync(join(system,'tar.exe'),['-xf',archive,'-C','.'],{cwd,windowsHide:true})
 
 // The package must contain only what the game needs.
 assert.deepEqual(readdirSync(join(cwd,'node_modules')).sort(),['ws','zod'])
