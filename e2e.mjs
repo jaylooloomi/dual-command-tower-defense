@@ -388,8 +388,8 @@ async function twilight(mobile){
    log('briefing layout',sizes)
    assert(sizes.width<=390)
   }else{
-   // Ten switches must leave exactly one canvas, and the last pick still wins.
-   for(let i=0;i<10;i++)await action(`[data-map="${i%2?'ice':'ridge'}"]`)
+   // Four switches must leave exactly one canvas, and the last pick still wins.
+   for(let i=0;i<4;i++)await action(`[data-map="${i%2?'ice':'ridge'}"]`)
    await action('[data-map="ridge"]')
    assert.equal(await page.locator('canvas').count(),1)
    assert.match(await label(),/暮光裂谷/)

@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { guardrailPieces } from './railing'
 import {
   CORE_CONDUIT_ROUTE,
   CORE_POS,
@@ -264,6 +265,19 @@ export function createStationStructures(
     const pierGeo = new THREE.BoxGeometry(1.3, 1, 1.3)
     const lampGeo = new THREE.BoxGeometry(0.45, 0.14, 0.14)
 
+    // Armored left & right guardrails, mitred where the route turns sharply
+    for (const r of guardrailPieces(
+      pts.map((p) => [p.x, p.y] as [number, number]),
+      width
+    )) {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(r.length, 0.42, 0.34), steelMat)
+      rail.position.set(r.cx, ROAD_Y + 0.12, r.cz)
+      rail.rotation.y = -r.angle
+      rail.castShadow = true
+      rail.receiveShadow = true
+      roadGroup.add(rail)
+    }
+
     for (let i = 1; i < pts.length; i++) {
       const a = pts[i - 1]
       const b = pts[i]
@@ -281,18 +295,6 @@ export function createStationStructures(
       girder.castShadow = true
       girder.receiveShadow = true
       roadGroup.add(girder)
-
-      // Armored left & right guardrails
-      for (const side of [-1, 1]) {
-        const rail = new THREE.Mesh(new THREE.BoxGeometry(len + 0.4, 0.42, 0.34), steelMat)
-        const nx = -Math.sin(angle) * side * (width * 0.5 + 0.12)
-        const nz = Math.cos(angle) * side * (width * 0.5 + 0.12)
-        rail.position.set(mx + nx, ROAD_Y + 0.12, mz + nz)
-        rail.rotation.y = -angle
-        rail.castShadow = true
-        rail.receiveShadow = true
-        roadGroup.add(rail)
-      }
 
       // Bridge piers & side safety lamps spaced along each span
       const pierCount = Math.max(1, Math.round(len / 9.5))
