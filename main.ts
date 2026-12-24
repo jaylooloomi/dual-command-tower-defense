@@ -102,7 +102,7 @@ function pad(id: number) {
   draw()
 }
 
-// Redrawing the dock between press and release would swallow the click, so wait until the button is released.
+// A server update must not rebuild the dock while a dock button is held, or the click is lost. Player actions always redraw.
 let dockPressed = false
 $('weapons').addEventListener('pointerdown', () => { dockPressed = true })
 for (const type of ['pointerup', 'pointercancel']) window.addEventListener(type, () => { dockPressed = false })
@@ -174,7 +174,7 @@ function computeGrade(hp: number, won: boolean): string {
   return 'C'
 }
 
-function draw() {
+function draw(remote = false) {
   if (!s) return
   skip = !s.guided
   station.update({ ...s, skip }, selected, type)
@@ -331,7 +331,7 @@ function draw() {
   const upgAfford = t && t.level < 3 && s.money >= 60 * t.level ? '1' : '0'
   const k = [type, t?.slot, t?.level, affordMask, upgAfford, s.power].join('|')
 
-  if (k !== key && !dockPressed) {
+  if (k !== key && !(remote && dockPressed)) {
     key = k
     if (t) {
       const spec = WEAPON_SPECS[t.type as TowerType]
@@ -354,7 +354,7 @@ function draw() {
         (t.level === 3 ? '已達滿級 MAX' : `升級 Lv.${t.level + 1} · ⬡ ${upgCost}`) +
         `</button><button type="button" id="back">返回建造</button>`
 
-      $('upgrade').onclick = () => send('upgrade', { slot: selected })
+      $('upgrade').onclick = () => send('upgrade', { slot: t.slot })
       $('back').onclick = () => {
         selected = null
         audio.playUiTick()
@@ -513,7 +513,7 @@ function connect() {
       return
     }
     s = v
-    draw()
+    draw(true)
   }
   ws.onclose = () => {
     set('net', '重連中')

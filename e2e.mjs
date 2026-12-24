@@ -195,6 +195,22 @@ async function run(mobile){
    await wait(()=>s.money>=70,T(16000))
    await build(2,'slow')
    await screenshot('play')
+   // Hold Upgrade on tower 1, press 2 (selects tower 2) and release: no tower may be upgraded.
+   await wait(()=>s.money>=60,T(30000))
+   await pad(0)
+   const moneyBefore=s.money
+   const box=await page.locator('#upgrade').boundingBox()
+   await page.mouse.move(box.x+box.width/2,box.y+box.height/2)
+   await page.mouse.down()
+   await page.keyboard.press('2')
+   await page.mouse.up()
+   const tickBefore=s.tick
+   await wait(()=>s.tick>=tickBefore+20)
+   assert.equal(s.towers.length,3)
+   assert(s.towers.every(t=>t.level===1),'a held Upgrade must not upgrade the tower selected by the key press')
+   assert(s.money>=moneyBefore,'money must not drop after a cancelled upgrade')
+   await page.keyboard.press('Escape')
+   log('held upgrade survived tower switch',{moneyBefore,money:s.money})
    for(const level of [2,3])for(const slot of [0,1,2]){
     await wait(()=>s.money>=60*(level-1),T(30000))
     await pad(slot)

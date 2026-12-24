@@ -8,7 +8,8 @@ const port=process.env.VERIFY_PORT||'5199'
 const env={...process.env,PORT:port,TEST_SPEED:process.env.CI?'1':'6',RULES_ONLY:'1',GAME_URL:'http://127.0.0.1:'+port}
 const build=spawn(process.execPath,['node_modules/vite/bin/vite.js','build'],{stdio:'inherit'})
 const [buildCode]=await once(build,'exit')
-if(buildCode!==0)process.exit(buildCode)
+// A build killed by a signal has code null; process.exit(null) would report success.
+if(buildCode!==0)process.exit(buildCode??1)
 const server=spawn(process.execPath,['server.ts'],{env,stdio:['ignore','pipe','inherit']})
 let code=1
 try{
