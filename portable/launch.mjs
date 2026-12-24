@@ -13,6 +13,7 @@ probe.once('error',error=>{
  console.error('請先關閉其他已開啟的「雙路指揮」視窗（按 Ctrl+C 或直接關閉），')
  console.error('然後再雙擊 Play.cmd。若找不到原因，請重新開機後再試。')
  console.error('')
- process.exit(1)
+ // Set the code and let the process end: process.exit could cut off the message on a pipe.
+ process.exitCode=1
 })
 probe.listen(5186,'127.0.0.1',()=>probe.close(()=>import('./server.ts')))

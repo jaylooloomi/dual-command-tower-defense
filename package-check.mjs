@@ -16,7 +16,7 @@ mkdirSync(out,{recursive:true})
 const cwd=mkdtempSync(join(tmpdir(),'Dual Command 試玩-'))
 const system=join(process.env.SystemRoot,'System32')
 // tar.exe reads arguments in the ANSI code page, so the Chinese folder name is passed as the working directory instead.
-execFileSync(join(system,'tar.exe'),['-xf',archive,'-C','.'],{cwd,windowsHide:true})
+execFileSync(join(system,'tar.exe'),['-xf',archive],{cwd,windowsHide:true})
 
 // The package must contain only what the game needs.
 assert.deepEqual(readdirSync(join(cwd,'node_modules')).sort(),['ws','zod'])
@@ -62,6 +62,17 @@ async function retry(label,act,done){
 }
 try{
  await ready
+ // A second Play.cmd while the first is running must stop with the Chinese port message.
+ const second=spawn(join(cwd,'node.exe'),['launch.mjs'],{
+  cwd,windowsHide:true,stdio:['ignore','pipe','pipe'],
+  env:{Path:system,SystemRoot:process.env.SystemRoot,TEMP:tmpdir(),TMP:tmpdir()}
+ })
+ let secondLog=''
+ second.stdout.on('data',d=>secondLog+=d)
+ second.stderr.on('data',d=>secondLog+=d)
+ const [secondCode]=await once(second,'exit')
+ assert.equal(secondCode,1)
+ assert.match(secondLog,/5186 埠已被其他程式占用/)
  const errors=[]
  const context=await browser.newContext({viewport:{width:1440,height:900}})
  context.setDefaultTimeout(60000)

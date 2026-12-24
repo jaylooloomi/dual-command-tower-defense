@@ -58,6 +58,11 @@ const local=[...index.matchAll(/(?:src|href)="(\/[^"]*)"/g)].map(m=>m[1])
 if(local.some(p=>!p.startsWith('/assets/')))throw Error('dist/index.html references a file outside assets: '+local.join(' '))
 const assets=[...new Set([...index.matchAll(/\/assets\/([\w.-]+)/g)].map(m=>m[1]))]
 if(!assets.length)throw Error('dist/index.html loads no assets')
+// A file in dist/assets that index.html does not load would be shipped silently or missed silently: stop instead.
+const built=readdirSync('dist/assets')
+const unused=built.filter(f=>!assets.includes(f))
+if(unused.length)throw Error('dist/assets has files that dist/index.html does not load: '+unused.join(', '))
+for(const f of assets)if(!built.includes(f))throw Error('dist/index.html loads a missing file: '+f)
 copy('dist/index.html')
 for(const f of assets)copy('dist/assets/'+f)
 execFileSync(join(system,'tar.exe'),['-a','-cf',archive,'-C',stage,'.'],{windowsHide:true})
