@@ -26,7 +26,7 @@ const save=()=>writeFileSync(evidence+'/e2e.json',JSON.stringify(result,null,2))
 async function run(mobile){
  const viewport=mobile?{width:390,height:844}:{width:1440,height:900}
  const name=mobile?'mobile':'desktop'
- const page=await browser.newPage({viewport,isMobile:mobile,hasTouch:mobile})
+ let page=await browser.newPage({viewport,isMobile:mobile,hasTouch:mobile})
  await page.route(/^https:\/\/fonts\.(googleapis|gstatic)\.com\//,r=>r.abort())
  // Without a GPU, drawing takes all the CPU and the game server starves, so CI draws a frame every 5 s.
  if(slow)await page.addInitScript(gap=>{
@@ -222,6 +222,52 @@ async function run(mobile){
    await action('#voice')
    await action('#voice')
    log('TTS toggled twice (audio unverified)')
+   // A second tab takes the same seat. The first tab must hand over, stop reconnecting, and send nothing.
+   const first=page,room2=s.roomId,towers=s.towers.length,seat=await page.evaluate(()=>sessionStorage.seat)
+   const tab2=await browser.newPage({viewport,isMobile:mobile,hasTouch:mobile})
+   await tab2.route(/^https:\/\/fonts\.(googleapis|gstatic)\.com\//,r=>r.abort())
+   await tab2.addInitScript(key=>{if(!sessionStorage.seat)sessionStorage.seat=key},seat)
+   tab2.on('pageerror',e=>{result.errors.push(e.message);console.error(e.message)})
+   let tab2Seen=false
+   tab2.on('websocket',ws=>{
+    if(!ws.url().endsWith('/play'))return
+    ws.on('framereceived',({payload})=>{const data=JSON.parse(payload);if(data.phase){s=data;tab2Seen=true}})
+   })
+   await tab2.goto(base,{timeout:30000})
+   await wait(()=>tab2Seen,T(10000))
+   assert.equal(s.roomId,room2)
+   await first.locator('#handover').waitFor({state:'visible'})
+   assert.equal(await first.locator('#net').innerText(),'已移交')
+   assert.equal(await first.locator('#status').innerText(),'已移交')
+   const reconnects=connections
+   await first.waitForTimeout(3000)
+   assert.equal(connections,reconnects,'the handed-over tab must not reconnect')
+   assert.equal(await first.locator('#net').innerText(),'已移交')
+   log('handed over',{reconnects})
+   assert.equal(s.roomId,room2);assert.equal(s.towers.length,towers)
+   const tickAfter=s.tick
+   await wait(()=>s.tick>tickAfter+5,T(10000))
+   log('second tab keeps the room',{roomId:s.roomId,towers:s.towers.length})
+   // A click on the old tab must not reach the server: the second tab's manual flag stays false.
+   const errorsBefore=result.errors.length
+   await first.evaluate(()=>document.querySelector('#take').click())
+   await first.waitForTimeout(1000)
+   assert(!s.manual,'the handed-over tab must not send takeover')
+   assert.equal(result.errors.length,errorsBefore,'the handed-over tab must not raise errors')
+   await first.evaluate(()=>{document.activeElement.blur();scrollTo(0,0)})
+   await first.screenshot({path:evidence+'/handover.png'})
+   await first.setViewportSize({width:1440,height:900})
+   await first.screenshot({path:evidence+'/handover-desktop.png'})
+   await first.setViewportSize(viewport)
+   // Commands from the second tab go through clickUntil. "少放" is a chat command, so the tower count must not change.
+   page=tab2
+   const seq0=s.seq
+   const said=()=>s.events.some(e=>e.event==='player.utterance'&&e.seq>seq0)
+   await clickUntil('say on second tab',()=>action('#quick button:nth-child(3)'),()=>action('#quick button:nth-child(3)'),said)
+   page=first
+   assert.equal(s.towers.length,towers)
+   log('second tab sends commands',{towers:s.towers.length})
+   await tab2.close()
   }else{
    await build(1,'blast')
    await wait(()=>s.money>=70,T(16000))

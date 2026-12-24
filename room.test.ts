@@ -10,6 +10,48 @@ function fixture(){
  human('start')
  return {room,s,packet,human,advance}
 }
+test('count only executed player changes, including manual control',()=>{
+ const {s,human,advance}=fixture()
+ human('say',{text:'上路'})
+ human('say',{text:'下路'})
+ advance(100)
+ assert.equal(s.playerReroutes,0)
+ human('takeover')
+ human('plan_release',{lane:'upper',batchSize:1,waveId:1,executeAtTick:120})
+ assert.equal(s.playerReroutes,0)
+ advance(20)
+ assert.equal(s.playerReroutes,1)
+ human('auto')
+ human('say',{text:'上路'})
+ advance(200)
+ assert.equal(s.playerReroutes,2)
+})
+test('a route change followed by takeover is compared with the original batch plan',()=>{
+ for(const lane of ['lower','upper']){
+  const {s,human,advance}=fixture()
+  assert.equal(s.plan?.lane,'lower')
+  human('say',{text:'上路'})
+  human('takeover')
+  human('plan_release',{lane,batchSize:1,waveId:1,executeAtTick:20})
+  advance(20)
+  assert.equal(s.last?.lane,lane)
+  assert.equal(s.playerReroutes,lane==='lower'?0:1)
+ }
+})
+test('manual fallback releases only the remaining enemy at the unchanged deadline',()=>{
+ const {s,human,advance}=fixture()
+ human('takeover')
+ for(const count of [6,6,3]){
+  human('plan_release',{lane:'upper',batchSize:count,waveId:1,executeAtTick:s.tick+1})
+  advance(1)
+ }
+ assert.equal(s.remaining,1)
+ advance(199)
+ assert.equal(s.remaining,1)
+ advance(1)
+ assert.deepEqual(s.last,{lane:'lower',batchSize:1,tick:203})
+ assert.equal(s.remaining,0)
+})
 test('autonomous gate, change plan and lock released lane',()=>{
  const {s,human,advance}=fixture()
  assert.equal(s.plan?.lane,'lower')
@@ -40,7 +82,7 @@ test('role, replay, duplicate, stale plan, invalid size, takeover',()=>{
  assert(!agent({...gate(),expiresAtTick:s.tick}))
  human('takeover')
  assert(!agent(gate()))
- advance(100)
+ advance(99)
  assert.equal(s.last,null)
  human('auto')
  advance(10000)
@@ -62,4 +104,87 @@ test('five-wave win and balance',()=>{
  console.log({wave:s.wave,seconds:s.tick/20,kills:s.kills,hp:s.hp})
  assert.equal(s.phase,'won')
  assert(s.tick>=6000&&s.tick<=9600)
+})
+test('rapid player orders share a batch, but not a new release or change of control',()=>{
+ const {room,s,packet,advance,human}=fixture()
+ const orders=['走上路','走下路','少放','走上路'].map(text=>packet('say',{text}))
+ const expiredBatch=packet('say',{text:'走上路'})
+ const staleAgent=packet('plan_release',{waveId:1,lane:'lower',batchSize:1,executeAtTick:100})
+ for(const order of orders)assert(room.command('human',order).ok)
+ assert.equal(s.plan?.lane,'upper')
+ assert.equal(s.plan?.batchSize,2)
+ assert.equal(room.command('human',orders[3]).reason,'重複指令')
+ assert.equal(room.command('agent',staleAgent).reason,'局面已更新')
+ advance(100)
+ assert.deepEqual(s.last,{tick:100,lane:'upper',batchSize:2})
+ assert.equal(s.playerReroutes,1)
+ assert.equal(room.command('human',expiredBatch).reason,'局面已更新')
+ const beforeTakeover=packet('say',{text:'走上路'})
+ human('takeover')
+ human('auto')
+ assert.equal(room.command('human',beforeTakeover).reason,'局面已更新')
+})
+test('switching control preserves the batch deadline',()=>{
+ const {s,human,advance}=fixture()
+ for(let i=0;i<9;i++){
+  advance(11)
+  human(i%2?'auto':'takeover')
+  assert.equal(s.deadlineTick,100)
+ }
+ advance(1)
+ assert.equal(s.last?.tick,100)
+ assert.equal(s.last?.batchSize,2)
+})
+test('manual release ends guided waiting, retry retains configured delay',()=>{
+ const room=new Room(600)
+ const send=(type:string,args={})=>assert(room.command('human',{type,...args,roomId:room.s.roomId,commandId:crypto.randomUUID(),basedOnSeq:room.s.seq,expiresAtTick:room.s.tick+50}).ok)
+ send('start',{guided:true})
+ for(let i=0;i<650;i++)room.tick()
+ assert.equal(room.s.deadlineTick,1250)
+ send('takeover')
+ assert.equal(room.s.guided,false)
+ send('plan_release',{waveId:1,lane:'upper',executeAtTick:655,batchSize:2})
+ for(let i=0;i<5;i++)room.tick()
+ assert.equal(room.s.last?.tick,655)
+ send('retry')
+ assert.equal(room.s.deadlineTick,600)
+})
+test('slow hit preserves a longer pulse, then extends it when the tower lasts longer',()=>{
+ const {s,human,advance}=fixture()
+ human('build',{slot:0,tower:'slow'})
+ s.tick=475
+ s.deadlineTick=s.plan!.executeAtTick=600
+ s.enemies=[{id:1,lane:'lower',hp:145,max:145,p:.25,slow:0}]
+ human('cast_skill',{lane:'lower'})
+ advance(1)
+ assert.equal(s.towers[0].shot,476)
+ assert.equal(s.enemies[0].slow,565)
+ advance(53)
+ s.towers[0].shot=515 // Arrange the next 15-tick cooldown to expire at 530.
+ advance(1)
+ assert.equal(s.towers[0].shot,530)
+ assert.equal(s.enemies[0].slow,580)
+})
+import {position,routes} from './geometry.ts'
+for(const lane of ['upper','lower'] as const){
+ test('every waypoint '+lane,()=>{
+  const points=routes[lane]
+  const lengths=points.slice(1).map(([x,y],i)=>Math.hypot(x-points[i][0],y-points[i][1]))
+  const total=lengths.reduce((a,b)=>a+b,0)
+  let distance=0
+  points.forEach(([x,y],i)=>{
+   const point=position(lane,distance/total)
+   assert(Math.hypot(point.x-x,point.y-y)<1e-6)
+   distance+=lengths[i]||0
+  })
+  assert.deepEqual(points[0],[198,330])
+  assert.deepEqual(points.at(-1),[850,330])
+ })
+}
+test('opening tolerates misplaced tower',()=>{
+ const {s,human,advance}=fixture()
+ human('build',{slot:5,tower:'gun'})
+ human('build',{slot:0,tower:'blast'})
+ advance(1600)
+ assert(s.wave>1&&s.hp>0)
 })
