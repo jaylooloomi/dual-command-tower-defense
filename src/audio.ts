@@ -75,10 +75,15 @@ export class TacticalAudioEngine {
   constructor(env: AudioEnv = browserEnv()) {
     this.env = env
     this.volumeLevel = parseVolume(this.read(VOLUME_KEY), DEFAULT_VOLUME)
-    const last = parseVolume(this.read(LAST_VOLUME_KEY), DEFAULT_VOLUME)
-    this.lastVolume = last > 0 ? last : DEFAULT_VOLUME
+    if (this.volumeLevel > 0) {
+      // A volume left after a drag that was never released is still the one "sound on" should restore
+      this.commitVolume()
+    } else {
+      const last = parseVolume(this.read(LAST_VOLUME_KEY), DEFAULT_VOLUME)
+      this.lastVolume = last > 0 ? last : DEFAULT_VOLUME
+    }
     if (typeof document !== 'undefined') {
-      document.addEventListener('visibilitychange', () => this.onVisibilityChange())
+      document.addEventListener('visibilitychange', () => this.visibilityChanged())
     }
   }
 
@@ -204,7 +209,8 @@ export class TacticalAudioEngine {
     }
   }
 
-  private onVisibilityChange(): void {
+  /** Page went to the background (suspend) or came back (resume, only when sound is on). */
+  visibilityChanged(): void {
     if (!this.ctx) return
     const pending = this.env.isHidden()
       ? this.ctx.suspend()

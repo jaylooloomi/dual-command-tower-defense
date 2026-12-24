@@ -86,12 +86,13 @@ function helpers(ctx){
   log('build',{slot:i,type})
  }
  const screenshot=async id=>page().screenshot({path:evidence+'/'+name+'-'+id+'.png'})
+ // Camera moves 32.5% of the remaining distance per frame (dt capped at 0.05, rate 6.5): 16 frames leave ~0.2% of it.
  // Draw n frames at full speed so the camera or scene settles. Without a GPU this is CPU-heavy, so use it only where there is no time pressure.
  const drawFrames=async n=>{
   if(!slow){await page().waitForTimeout(1500);return}
   const before=await page().evaluate(()=>window.framesRun)
   await page().evaluate(n=>{window.fastFrames=n},n)
-  await page().waitForFunction(([b,n])=>window.framesRun>=b+n,[before,n],{timeout:T(120000)})
+  await page().waitForFunction(([b,n])=>window.framesRun>=b+n,[before,n],{timeout:T(120000),polling:100})
  }
  return {wait,action,clickUntil,holdWhileRedrawing,pad,build,screenshot,drawFrames}
 }
@@ -192,11 +193,11 @@ async function run(mobile){
    // Before the first tower is placed the first batch cannot release, so the scene is still and safe to shoot.
    for(const cam of ['tactical','top','cinematic']){
     await page.click(`[data-cam="${cam}"]`)
-    await drawFrames(8)
+    await drawFrames(16)
     await screenshot('cam-'+cam)
    }
    await page.click('[data-cam="tactical"]')
-   await drawFrames(8)
+   await drawFrames(16)
   }
   await wait(()=>s.tick>=110)
   assert(!s.last)
@@ -256,6 +257,7 @@ async function run(mobile){
    const first=page,room2=s.roomId,towers=s.towers.length,seat=await page.evaluate(()=>sessionStorage.seat)
    const tab2=await browser.newPage({viewport,isMobile:mobile,hasTouch:mobile})
    await tab2.route(/^https:\/\/fonts\.(googleapis|gstatic)\.com\//,r=>r.abort())
+   if(slow)await tab2.addInitScript(slowFrames,5000)
    await tab2.addInitScript(key=>{if(!sessionStorage.seat)sessionStorage.seat=key},seat)
    tab2.on('pageerror',e=>{result.errors.push(e.message);console.error(e.message)})
    let tab2Seen=false
@@ -354,9 +356,10 @@ async function run(mobile){
    const row=await page.evaluate(()=>{
     const card=document.querySelector('.debrief-card').getBoundingClientRect()
     const buttons=[...document.querySelectorAll('.debrief-actions .debrief-cta')].map(b=>b.getBoundingClientRect())
-    return {inside:buttons.every(b=>b.left>=card.left&&b.right<=card.right),sameRow:buttons.length===2&&Math.abs(buttons[0].top-buttons[1].top)<2,count:buttons.length}
+    return {inside:buttons.every(b=>b.left>=card.left&&b.right<=card.right),sameRow:buttons.length===2&&Math.abs(buttons[0].top-buttons[1].top)<2,sameHeight:buttons.length===2&&Math.abs(buttons[0].height-buttons[1].height)<1,heights:buttons.map(b=>b.height),count:buttons.length}
    })
    assert(row.count===2&&row.sameRow&&row.inside,'settlement buttons must sit side by side inside the card: '+JSON.stringify(row))
+   assert(row.sameHeight,'settlement buttons must have the same height: '+JSON.stringify(row))
    log('narrow settlement buttons',row)
    await page.setViewportSize(viewport)
    assert.equal(s.phase,'won')
@@ -388,7 +391,7 @@ async function twilight(mobile){
  await page.route(/^https:\/\/fonts\.(googleapis|gstatic)\.com\//,r=>r.abort())
  if(slow)await page.addInitScript(slowFrames,5000)
  page.setDefaultTimeout(slow?30000:6000)
- let s
+ let s,sockets=0
  const rows=[]
  result.tests.push({name:'ridge-'+name,viewport,rows})
  const log=(test,info={})=>{
@@ -398,12 +401,14 @@ async function twilight(mobile){
  page.on('pageerror',e=>{result.errors.push(e.message);console.error(e.message)})
  page.on('websocket',ws=>{
   if(!ws.url().endsWith('/play'))return
+  sockets++
   ws.on('framereceived',({payload})=>{
    const data=JSON.parse(payload)
    if(data.phase)s=data
   })
  })
- const {wait,action,build,screenshot,drawFrames}=helpers({mobile,name,log,get page(){return page},get s(){return s}})
+ // Own prefix, so the ridge screenshots do not overwrite the 極地中繼站 ones with the same name
+ const {wait,action,build,screenshot,drawFrames}=helpers({mobile,name:'ridge-'+name,log,get page(){return page},get s(){return s}})
  const label=()=>page.locator('canvas').getAttribute('aria-label')
  try{
   await page.goto(base,{timeout:30000})
@@ -448,10 +453,47 @@ async function twilight(mobile){
    const sizes=await page.evaluate(()=>({width:document.documentElement.scrollWidth}))
    log('play layout',sizes)
    assert(sizes.width<=390)
+   // Lose on purpose: retry in wave 1, skip the guide, build nothing, and wait for the core to fall.
+   await action('#retry')
+   await wait(()=>s.phase==='playing'&&s.wave===1&&!s.towers.length,T(15000))
+   await action('#skip')
+   await wait(()=>s.phase!=='playing',T(150000))
+   assert.equal(s.phase,'lost')
+   log('lost without towers',{phase:s.phase,hp:s.hp,seconds:s.tick/20})
+   await page.locator('.debrief-card').waitFor({state:'visible'})
+   await page.evaluate(()=>{document.activeElement?.blur()})
+   await page.waitForTimeout(T(450))
+   await screenshot('end')
+   const end=await page.evaluate(()=>{
+    const card=document.querySelector('.debrief-card').getBoundingClientRect()
+    const buttons=[...document.querySelectorAll('.debrief-actions .debrief-cta')].map(b=>b.getBoundingClientRect())
+    return {width:document.documentElement.scrollWidth,inside:buttons.length===2&&buttons.every(b=>b.left>=card.left&&b.right<=card.right&&b.bottom<=card.bottom),sameHeight:buttons.length===2&&Math.abs(buttons[0].height-buttons[1].height)<1,heights:buttons.map(b=>b.height)}
+   })
+   log('end buttons',end)
+   assert(end.width<=390,'end screen must not be wider than 390: '+JSON.stringify(end))
+   assert(end.inside,'end buttons must sit inside the card: '+JSON.stringify(end))
+   assert(end.sameHeight,'end buttons must have the same height: '+JSON.stringify(end))
+   // Tap 換地圖: back to the briefing on the same connection, the picker still on 暮光裂谷.
+   const before=sockets
+   await action('#debrief-switch')
+   await wait(()=>s.phase==='ready',T(15000))
+   await page.locator('#briefing').waitFor()
+   await page.locator('[data-map="ridge"][aria-pressed="true"]').waitFor()
+   assert.equal(sockets,before,'換地圖 must not reconnect or reload')
+   assert.match(await label(),/暮光裂谷/)
+   log('lobby keeps connection and map',{sockets,before,phase:s.phase})
+   // Pick 極地中繼站 and start: the game must run on the ice map.
+   await action('[data-map="ice"]')
+   await page.locator('[data-map="ice"][aria-pressed="true"]').waitFor()
+   await action('#start')
+   await wait(()=>s.phase==='playing',T(15000))
+   assert.equal(s.ridge,false)
+   assert.match(await label(),/極地中繼站/)
+   log('ice map starts after lobby',{ridge:s.ridge})
   }else{
    for(const preset of ['tactical','top','cinematic']){
     await action(`[data-cam="${preset}"]`)
-    await drawFrames(8)
+    await drawFrames(16)
     await screenshot('camera-'+preset)
    }
    s=undefined
@@ -461,14 +503,6 @@ async function twilight(mobile){
    assert.match(await label(),/暮光裂谷/)
    assert.equal(await page.locator('[data-map]').first().isVisible(),false)
    log('reload kept ridge',{ridge:s.ridge,label:await label()})
-   // The switch button sits in the settlement card, so it is clicked from the DOM. It reloads into the briefing.
-   s=undefined
-   await page.evaluate(()=>{setTimeout(()=>document.querySelector('#debrief-switch').click(),0)})
-   await wait(()=>s?.phase==='ready',T(15000))
-   await page.locator('#briefing').waitFor()
-   await page.locator('[data-map="ridge"][aria-pressed="true"]').waitFor()
-   assert.match(await label(),/暮光裂谷/)
-   log('switch back keeps ridge',{phase:s.phase})
   }
  }catch(e){await screenshot('failure').catch(()=>{});throw e}
  finally{await page.close()}

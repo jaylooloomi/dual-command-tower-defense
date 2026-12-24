@@ -10,7 +10,7 @@ const n=z.number().int().nonnegative()
 const envelope=z.object({roomId:z.string(),commandId:z.string().min(1).max(128),basedOnSeq:n,expiresAtTick:n})
 const simple=<T extends string>(type:T)=>envelope.extend({type:z.literal(type)}).strict()
 export const commandSchema=z.discriminatedUnion('type',[
- simple('start').extend({ridge:z.boolean().optional(),guided:z.boolean().optional()}),simple('skip'),simple('retry'),simple('replay'),simple('takeover'),simple('auto'),
+ simple('start').extend({ridge:z.boolean().optional(),guided:z.boolean().optional()}),simple('skip'),simple('retry'),simple('replay'),simple('lobby'),simple('takeover'),simple('auto'),
  simple('build').extend({slot,tower:types}),simple('upgrade').extend({slot}),
  simple('say').extend({text:z.string().trim().min(1).max(120)}),
  simple('cast_skill').extend({lane:laneSchema}),simple('route_power').extend({lane:laneSchema}),
@@ -44,6 +44,10 @@ export class Room{
  private serial=0
  private requested?:Lane
  private originalLane?:Lane
+ // Back to a fresh briefing on the same map. Used by replay and lobby, so both clear the same state.
+ private reset(){
+  this.s=initial(this.s.ridge);this.seen.clear();this.serial=this.danger=0;this.small=false;this.requested=this.originalLane=undefined
+ }
  private ordersSince=0
  private small=false
  private danger=0
@@ -94,11 +98,15 @@ export class Room{
   if(role==='agent'&&(s.manual||!['say','cast_skill','set_priority','route_power','plan_release'].includes(c.type)))return reject('越權或玩家已接管')
   if(role!=='agent'&&role!=='human')return reject('座位無效')
   if(c.type==='retry'&&s.phase==='playing'&&s.wave===1){const ridge=s.ridge;Object.assign(this,new Room(this.openingTicks));this.s.ridge=ridge;this.s.guided=true;this.s.phase='playing';this.open(true);return {ok:true}}
+  if(c.type==='lobby'){
+   if(role!=='human')return reject('只有玩家能回到開始面板')
+   if(!['lost','won'].includes(s.phase))return reject('作戰中不能換地圖')
+   this.reset()
+   return {ok:true}
+  }
   if(c.type==='start'||c.type==='replay'){
    if(c.type==='start'?s.phase!=='ready':!['lost','won'].includes(s.phase))return reject('無法開局')
-   if(c.type==='replay'){
-    this.s=initial(s.ridge);this.seen.clear();this.serial=this.danger=0;this.small=false;this.requested=this.originalLane=undefined
-   }
+   if(c.type==='replay')this.reset()
    // Old clients send no ridge flag; that means the first map.
    if(c.type==='start')this.s.ridge=!!c.ridge
    this.s.guided=c.type==='start'&&!!c.guided;this.s.phase='playing';this.open(true);return {ok:true}

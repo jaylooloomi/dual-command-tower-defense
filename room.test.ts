@@ -201,7 +201,7 @@ test('slow hit preserves a longer pulse, then extends it when the tower lasts lo
  assert.equal(s.towers[0].shot,530)
  assert.equal(s.enemies[0].slow,580)
 })
-import {position,routes,ridge} from './geometry.ts'
+import {pads,position,routes,ridge} from './geometry.ts'
 for(const second of [false,true])for(const lane of ['upper','lower'] as const){
  test('every waypoint '+lane+' ridge='+second,()=>{
   const points=(second?ridge:routes)[lane]
@@ -242,8 +242,100 @@ test('map flag survives retry and replay, and old start messages mean the first 
  assert.deepEqual(legacy.command('human',{type:'start',roomId:legacy.s.roomId,commandId:'legacy',basedOnSeq:0,expiresAtTick:20}),{ok:true})
  assert.equal(legacy.s.ridge,false)
 })
+// A command built from the room's live state, so it still works after a reset replaced the state object
+const send=(room:Room,role:'human'|'agent',type:string,args={})=>room.command(role,{type,roomId:room.s.roomId,commandId:crypto.randomUUID(),expiresAtTick:room.s.tick+200,basedOnSeq:room.s.seq,...args})
+test('lobby returns a won or lost room to the briefing on the same map, then either map can start',()=>{
+ for(const outcome of ['lost','won'] as const){
+  const room=new Room()
+  assert.equal(send(room,'human','start',{ridge:true}).ok,true)
+  const s=()=>room.s
+  if(outcome==='lost'){
+   room.s.hp=0
+   room.tick()
+  }else{
+   send(room,'human','build',{slot:2,tower:'gun'})
+   send(room,'human','build',{slot:1,tower:'blast'})
+   for(let i=0;i<12000&&room.s.phase==='playing';i++){
+    if(!room.s.towers[2]&&room.s.money>=70)send(room,'human','build',{slot:0,tower:'slow'})
+    const tw=room.s.towers.find(t=>t.level===1)??room.s.towers.find(t=>t.level===2)
+    if(tw&&room.s.money>=tw.level*60)send(room,'human','upgrade',{slot:tw.slot})
+    room.tick()
+   }
+  }
+  assert.equal(s().phase,outcome)
+  assert.equal(send(room,'agent','lobby').ok,false,'agent cannot send lobby')
+  assert.equal(send(room,'human','lobby').ok,true)
+  assert.equal(s().phase,'ready')
+  assert.equal(s().ridge,true)
+  assert.equal(s().hp,20)
+  assert.equal(s().wave,1)
+  assert.equal(s().towers.length,0)
+  assert.equal(s().enemies.length,0)
+  assert.equal(s().money,180)
+  assert.equal(send(room,'human','start',{ridge:false}).ok,true)
+  assert.equal(s().ridge,false)
+  assert.equal(s().phase,'playing')
+  assert.equal(send(room,'human','lobby').ok,false,'lobby during a fight is rejected')
+ }
+})
 test('rule mode loses on 暮光裂谷 without towers',()=>{
  const {s,advance}=fixture(true)
  advance(12000)
  assert.equal(s.phase,'lost')
+})
+
+// Targeting checks for wave 5, when the icebreaker arrives. Ranges and cooldowns copy the weapon table in room.ts.
+const RANGE={gun:180,slow:165,blast:145} as Record<string,number>
+const DELAY={gun:10,slow:15,blast:30} as Record<string,number>
+const armorRank=(e:{heavy?:boolean,boss?:boolean})=>e.boss?2:e.heavy?1:0
+function economy(s:{towers:{slot:number,level:number}[],money:number},human:(type:string,args?:object)=>void){
+ if(!s.towers.some(t=>t.slot===2)&&s.money>=70)human('build',{slot:2,tower:'slow'})
+ const tower=s.towers.find(t=>t.level===1)??s.towers.find(t=>t.level===2)
+ if(tower&&s.money>=tower.level*60)human('upgrade',{slot:tower.slot})
+}
+// Plays the normal wave 1 to 4 economy until wave 5 starts. Nothing is placed by hand on the field.
+function reachWaveFive(priority:'first'|'strong'){
+ const {s,human,advance}=fixture(false)
+ human('set_priority',{priority})
+ human('build',{slot:0,tower:'gun'})
+ human('build',{slot:1,tower:'blast'})
+ for(let i=0;i<12000&&s.wave<5&&s.phase==='playing';i++){economy(s,human);advance(1)}
+ assert.equal(s.wave,5)
+ return {s,human,advance}
+}
+// Checks every tower shot against the rule after each tick. A tower that is ready with an enemy in range must fire,
+// and the enemy it picks must be the best one in range by the current priority.
+function checkTargeting(priority:'first'|'strong'){
+ const {s,human,advance}=reachWaveFive(priority)
+ const stats={sawBoss:false,bossTargets:0,plainFires:0}
+ const beats=(o:{p:number,heavy?:boolean,boss?:boolean},c:{p:number,heavy?:boolean,boss?:boolean})=>
+  priority==='first'?o.p>c.p:armorRank(o)>armorRank(c)||(armorRank(o)===armorRank(c)&&o.p>c.p)
+ for(let i=0;i<12000&&s.phase==='playing';i++){
+  economy(s,human)
+  const shots=s.towers.map(t=>t.shot)
+  advance(1)
+  assert.equal(s.priority,priority,'the priority mode must not change by itself')
+  if(s.enemies.some(e=>e.boss))stats.sawBoss=true
+  s.towers.forEach((t,k)=>{
+   const inRange=s.enemies.filter(e=>e.p>=0&&e.hp>0&&Math.hypot(position(e.lane,e.p,s.ridge).x-pads[t.slot].x,position(e.lane,e.p,s.ridge).y-pads[t.slot].y)<=RANGE[t.type])
+   const ready=s.tick-shots[k]>=DELAY[t.type]
+   if(ready&&inRange.length)assert.equal(t.shot,s.tick,'a ready tower with an enemy in range must fire')
+   if(t.shot!==s.tick)return
+   const chosen=s.enemies.find(e=>e.id===t.target)
+   if(!chosen)return // killed or breached on this tick, so the target was already picked
+   assert(!inRange.some(o=>beats(o,chosen)),'a better target was in range')
+   if(priority==='strong'&&armorRank(chosen)>0)stats.bossTargets++
+   if(priority==='strong'&&inRange.every(o=>armorRank(o)===0))stats.plainFires++
+  })
+ }
+ assert.equal(stats.sawBoss,true,'the icebreaker must appear in wave 5')
+ return stats
+}
+test('focus front keeps front-first targeting after the icebreaker arrives',()=>{
+ checkTargeting('first')
+})
+test('focus armor targets armor in range first and keeps firing at plain enemies when no armor is in range',()=>{
+ const stats=checkTargeting('strong')
+ assert(stats.bossTargets>0,'the icebreaker or heavy armor must be targeted when in range')
+ assert(stats.plainFires>0,'towers must keep firing at plain enemies when no armor is in range')
 })
