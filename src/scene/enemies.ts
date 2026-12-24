@@ -60,7 +60,7 @@ export interface EnemiesHandle {
 }
 
 // The boss label is drawn in screen pixels: its size is set from the viewport each frame, so zoom does not change it.
-const BOSS_LABEL_HEIGHT = 5.8
+const BOSS_LABEL_HEIGHT = 7.6
 const BOSS_NAME_CENTER_PX = 18
 const BOSS_BAR_HALF_PX = 33
 
@@ -175,6 +175,11 @@ export function createEnemiesSystem(textures: ProceduralTextures, map: SceneMap)
       lowerPlate.position.set(-0.05, 0.86, 0)
       lowerPlate.castShadow = true
       bodyGroup.add(lowerPlate)
+
+      // A dark seam keeps the two plates distinct when both reflect the same hit.
+      const seam = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.09, 2.76), darkTrimMat)
+      seam.position.set(-0.2, 1.1, 0)
+      bodyGroup.add(seam)
 
       const upperPlate = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.36, 2.5), hullMat)
       upperPlate.position.set(-0.2, 1.3, 0)
@@ -313,7 +318,8 @@ export function createEnemiesSystem(textures: ProceduralTextures, map: SceneMap)
       // The boss shell is nearly clear and does not glow, so the armour under it stays visible
       frostOwn.opacity = 0.35
       frostOwn.depthWrite = false
-      ;(frostOwn as THREE.MeshPhysicalMaterial).emissiveIntensity = 0.35
+      frostOwn.color.set(0x5089aa)
+      ;(frostOwn as THREE.MeshPhysicalMaterial).emissiveIntensity = 0.08
     }
     const frostShell = new THREE.Mesh(
       new THREE.DodecahedronGeometry(isHeavy ? 1.85 : 1.35, 0),
