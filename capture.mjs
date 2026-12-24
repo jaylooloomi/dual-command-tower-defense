@@ -1,4 +1,4 @@
-import {Room} from './room.ts'
+﻿import {Room} from './room.ts'
 import {chromium} from 'playwright'
 import {spawn} from 'node:child_process'
 import {once} from 'node:events'
@@ -53,7 +53,7 @@ function bossScore(s,ctx){
  const boss=s.enemies.find(e=>e.boss&&e.hp>0&&e.p>.3&&e.p<.65)
  if(!boss)return -1
  if(ctx.hit)return -1
- if(!ctx.relaxSlow&&boss.slow>s.tick)return -1
+ if(!ctx.relaxSlow&&ctx.slowed)return -1
  const near=onRoute(s).filter(e=>e!==boss&&Math.abs(e.p-boss.p)<.1).length
  return near===0?1000-Math.abs(boss.p-.5)*100:-near
 }
@@ -63,6 +63,7 @@ function hitScore(s,ctx){
  if(s.wave!==5||s.phase!=='playing')return -1
  const boss=s.enemies.find(e=>e.boss&&e.hp>0&&e.p>.3&&e.p<.65)
  if(!boss||!ctx.justHit||boss.slow<=s.tick)return -1
+ if(!s.towers.some(t=>t.type==='blast'&&t.shot===s.tick&&t.target===boss.id))return -1
  return 1000-Math.abs(boss.p-.5)*100
 }
 
@@ -88,17 +89,19 @@ function* play(shot){
 }
 
 // Pass 1: run the play with no browser and find the tick the score likes best (earliest on a tie).
-// The boss's HP over the last 6 ticks tells whether it was hit recently; a strict scan is tried first.
+// The boss's HP over the last 7 samples tells whether it was hit recently; a strict scan is tried first.
 function scan(shot,relaxSlow){
  let best={score:-1,index:-1,tick:-1,state:null},index=0,end=null
- const hp=[]
+ const hp=[],slow=[]
  for(const s of play(shot)){
   const boss=s.enemies.find(e=>e.boss&&e.hp>0)
+  slow.push(!!boss&&boss.slow>s.tick)
+  if(slow.length>6)slow.shift()
   hp.push(boss?boss.hp:null)
-  if(hp.length>6)hp.shift()
+  if(hp.length>7)hp.shift()
   const pairs=hp.slice(1).map((h,i)=>[hp[i],h])
   const ctx={
-   relaxSlow,
+   relaxSlow,slowed:slow.some(Boolean),
    justHit:pairs.length>0&&pairs[pairs.length-1][0]!==null&&pairs[pairs.length-1][1]!==null&&pairs[pairs.length-1][1]<pairs[pairs.length-1][0],
    hit:pairs.some(([a,b])=>a!==null&&b!==null&&b<a)
   }
