@@ -2,7 +2,7 @@ name: game
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, merge-6-package] # TEMPORARY: remove this branch before reporting stage 1
 permissions:
   contents: read
 jobs:
@@ -21,6 +21,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check
+      - run: npm run balance
       - if: runner.os == 'Linux'
         run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
@@ -28,4 +29,29 @@ jobs:
         if: always()
         with:
           name: game-results-${{ matrix.os }}
+          path: test-results/
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # Scratch files go to the runner temp folder, so only the ZIP and the check results are kept.
+      - run: npm run package:win
+        env:
+          PACK_WORK: ${{ runner.temp }}/dc-pack
+      - run: npm run test:package
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DualCommand-Windows-x64
+          path: DualCommand-Windows-x64.zip
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: package-results-windows
           path: test-results/
