@@ -149,6 +149,39 @@ test('manual release ends guided waiting, retry retains configured delay',()=>{
  send('retry')
  assert.equal(room.s.deadlineTick,600)
 })
+test('pulse duration survives slow hit and damaged armor takes priority',()=>{
+ const {s,human,advance}=fixture()
+ human('build',{slot:0,tower:'slow'})
+ s.enemies=[
+  {id:1,lane:'lower',hp:145,max:145,p:.34,slow:0},
+  {id:2,heavy:true,lane:'lower',hp:100,max:217.5,p:.29,slow:0}
+ ]
+ human('cast_skill',{lane:'lower'})
+ human('set_priority',{priority:'strong'})
+ advance(1)
+ assert.equal(s.towers[0].target,2)
+ assert.equal(s.enemies[1].slow,90)
+ human('set_priority',{priority:'first'})
+ advance(15)
+ assert.equal(s.towers[0].target,1)
+})
+test('armor priority follows class then progress even if HP scaling changes',()=>{
+ const {s,human,advance}=fixture()
+ human('build',{slot:0,tower:'gun'})
+ human('set_priority',{priority:'strong'})
+ const base={lane:'lower' as const,hp:200,max:200,slow:0}
+ s.enemies=[
+  {...base,id:1,p:.35,max:999},
+  {...base,id:2,p:.30,heavy:true,max:400},
+  {...base,id:3,p:.32,heavy:true},
+  {...base,id:4,p:.28,boss:true}
+ ]
+ advance(1)
+ assert.equal(s.towers[0].target,4)
+ s.enemies.pop()
+ advance(10)
+ assert.equal(s.towers[0].target,3)
+})
 test('slow hit preserves a longer pulse, then extends it when the tower lasts longer',()=>{
  const {s,human,advance}=fixture()
  human('build',{slot:0,tower:'slow'})
