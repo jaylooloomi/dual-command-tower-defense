@@ -37,6 +37,7 @@ http.on('upgrade',(req,socket,head)=>{
  if(!req.headers.host||!allowedHosts.has(req.headers.host)||!req.headers.origin||!allowedOrigins.has(req.headers.origin)||req.url!='/play')return socket.destroy()
  wss.handleUpgrade(req,socket,head,ws=>{
  let session:any
+ ws.on('error',()=>{ws.terminate()})
  const timer=setTimeout(()=>{if(!session)ws.close()},3000)
  ws.on('message',data=>{
  try{

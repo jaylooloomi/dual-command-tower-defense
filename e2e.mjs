@@ -3,16 +3,21 @@ import {mkdirSync,writeFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
 import {pads} from './geometry.ts'
 const base=process.env.GAME_URL||'http://127.0.0.1:5189'
-const evidence='evidence'
+const evidence=process.env.OUTPUT_DIR||'test-results'
 mkdirSync(evidence,{recursive:true})
-const browser=await chromium.launch({channel:'msedge'})
+// GitHub runners have no GPU; CI (CI=true) gets software WebGL. Local runs keep the default GPU path.
+const args=process.env.CI?['--use-angle=swiftshader','--enable-unsafe-swiftshader']:[]
+// CI runners are much slower, so waits are longer there.
+const slow=!!process.env.CI
+const browser=await chromium.launch({channel:process.platform==='win32'?'msedge':undefined,args})
 const result={date:new Date().toISOString(),base,browser:browser.version(),tests:[],errors:[]}
 const save=()=>writeFileSync(evidence+'/e2e.json',JSON.stringify(result,null,2))
 async function run(mobile){
  const viewport=mobile?{width:390,height:844}:{width:1440,height:900}
  const name=mobile?'mobile':'desktop'
  const page=await browser.newPage({viewport,isMobile:mobile,hasTouch:mobile})
- page.setDefaultTimeout(6000)
+ await page.route(/^https:\/\/fonts\.(googleapis|gstatic)\.com\//,r=>r.abort())
+ page.setDefaultTimeout(slow?20000:6000)
  let s,connections=0
  const observed=new Set()
  const rows=[]
@@ -55,7 +60,7 @@ async function run(mobile){
    }
   })
  })
- const wait=async(fn,ms=5000)=>{
+ const wait=async(fn,ms=slow?15000:5000)=>{
   const until=Date.now()+ms
   while(!fn()){
    if(Date.now()>until)throw Error('Timeout '+fn+' '+JSON.stringify([s?.phase,s?.tick,s?.plan,s?.towers,s?.events.slice(0,4)]))
@@ -76,7 +81,7 @@ async function run(mobile){
  }
  const screenshot=async id=>page.screenshot({path:evidence+'/'+name+'-'+id+'.png'})
  try{
-  await page.goto(base)
+  await page.goto(base,{timeout:30000})
   await wait(()=>s?.phase==='ready',15000)
   await page.locator('canvas').waitFor()
   await page.waitForTimeout(450)
@@ -160,8 +165,9 @@ async function run(mobile){
  finally{await page.close()}
 }
 try{
- const settled=await Promise.allSettled([run(false),run(true)])
- for(const r of settled)if(r.status==='rejected'){console.error(r.reason);result.errors.push(r.reason.message)}
+ for(const mobile of [false,true]){
+  try{await run(mobile)}catch(e){console.error(e);result.errors.push((mobile?'mobile':'desktop')+': '+e.message)}
+ }
  result.pass=!result.errors.length
  if(!result.pass)process.exitCode=1
 }finally{save();await browser.close()}
