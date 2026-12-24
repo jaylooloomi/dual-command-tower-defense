@@ -3,6 +3,7 @@ import {mkdirSync,writeFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
 import os from 'node:os'
 import {pads} from './geometry.ts'
+import {slowFrames} from './slow-frames.mjs'
 const base=process.env.GAME_URL||'http://127.0.0.1:5189'
 const evidence=process.env.OUTPUT_DIR||'test-results'
 mkdirSync(evidence,{recursive:true})
@@ -29,10 +30,7 @@ async function run(mobile){
  const page=await browser.newPage({viewport,isMobile:mobile,hasTouch:mobile})
  await page.route(/^https:\/\/fonts\.(googleapis|gstatic)\.com\//,r=>r.abort())
  // Without a GPU, drawing takes all the CPU and the game server starves, so CI draws a frame every 5 s.
- if(slow)await page.addInitScript(gap=>{
-  const draw=window.requestAnimationFrame.bind(window)
-  window.requestAnimationFrame=fn=>setTimeout(()=>draw(fn),gap)
- },5000)
+ if(slow)await page.addInitScript(slowFrames,5000)
  page.setDefaultTimeout(slow?30000:6000)
  let s,connections=0
  const observed=new Set()
@@ -131,6 +129,13 @@ async function run(mobile){
   log('build',{slot:i,type})
  }
  const screenshot=async id=>page.screenshot({path:evidence+'/'+name+'-'+id+'.png'})
+ // Draw n frames at full speed so the camera or scene settles. Without a GPU this is CPU-heavy, so use it only where there is no time pressure.
+ const drawFrames=async n=>{
+  if(!slow){await page.waitForTimeout(1500);return}
+  const before=await page.evaluate(()=>window.framesRun)
+  await page.evaluate(n=>{window.fastFrames=n},n)
+  await page.waitForFunction(([b,n])=>window.framesRun>=b+n,[before,n],{timeout:T(120000),polling:100})
+ }
  try{
   await page.goto(base,{timeout:30000})
   if(slow&&process.platform==='win32')await lowerGpuPriority()
@@ -173,6 +178,17 @@ async function run(mobile){
   await wait(()=>s.phase==='playing')
   assert.equal(s.plan.lane,'lower')
   log('autonomous plan',{plan:s.plan})
+  if(!mobile){
+   // Before the first tower is placed the first batch cannot release, so the scene is still and safe to shoot.
+   // Camera moves 32.5% of the remaining distance per frame (dt capped at 0.05, rate 6.5): 16 frames leave ~0.2% of it.
+   for(const cam of ['tactical','top','cinematic']){
+    await page.click(`[data-cam="${cam}"]`)
+    await drawFrames(16)
+    await screenshot('cam-'+cam)
+   }
+   await page.click('[data-cam="tactical"]')
+   await drawFrames(16)
+  }
   await wait(()=>s.tick>=110)
   assert(!s.last)
   log('tutorial waited for tower')

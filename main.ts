@@ -1,4 +1,5 @@
 import { mount, type CameraPreset } from './map'
+import { iceMap } from './src/scene/maps'
 import type { TowerType } from './src/scene/towers'
 import { audio } from './src/audio'
 
@@ -107,7 +108,7 @@ let dockPressed = false
 $('weapons').addEventListener('pointerdown', () => { dockPressed = true })
 for (const type of ['pointerup', 'pointercancel']) window.addEventListener(type, () => { dockPressed = false })
 
-const station = mount($('map'), pad)
+const station = mount($('map'), iceMap, pad)
 
 // Keyboard tactical shortcuts: 1-8 pads, Q/W/E weapon select, U upgrade, P power, F pulse, C cycle cam, R reset cam, M mute
 const camOrder: CameraPreset[] = ['tactical', 'top', 'cinematic']

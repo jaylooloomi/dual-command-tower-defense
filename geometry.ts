@@ -3,8 +3,9 @@ export const routes={
  upper:[[198,330],[198,176],[270,104],[372,104],[460,192],[528,192],[602,118],[695,118],[777,200],[777,257],[850,330]],
  lower:[[198,330],[326,458],[692,458],[820,330],[850,330]]
 }
-export function position(lane:keyof typeof routes,p:number){
- const r=routes[lane], lengths=r.slice(1).map(([x,y],i)=>Math.hypot(x-r[i][0],y-r[i][1]))
+// Point at fraction p (0..1 of total length) along any polyline route.
+export function along(r:number[][],p:number){
+ const lengths=r.slice(1).map(([x,y],i)=>Math.hypot(x-r[i][0],y-r[i][1]))
  let d=p*lengths.reduce((a,b)=>a+b)
  for(let i=0;i<lengths.length;i++){
    if(d<=lengths[i]){
@@ -13,5 +14,9 @@ export function position(lane:keyof typeof routes,p:number){
    }
    d-=lengths[i]
  }
- return {x:850,y:330}
+ // Float error can run past the last segment; the route's own end point is the answer.
+ return {x:r[r.length-1][0],y:r[r.length-1][1]}
+}
+export function position(lane:keyof typeof routes,p:number){
+ return along(routes[lane],p)
 }

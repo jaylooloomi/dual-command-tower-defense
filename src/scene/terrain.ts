@@ -6,10 +6,10 @@ import {
   ICE_Y,
   JUNCTION_POS,
   WORLD_PADS,
-  routes,
   toWorldX,
   toWorldZ,
 } from './coords'
+import type { SceneMap } from './maps'
 import type { ProceduralTextures } from './textures'
 
 export interface TerrainHandle {
@@ -27,9 +27,9 @@ function distToSegment(px: number, pz: number, ax: number, az: number, bx: numbe
   return Math.hypot(px - (ax + t * dx), pz - (az + t * dz))
 }
 
-function buildWorldSegments(): Array<[number, number, number, number]> {
+function buildWorldSegments(map: SceneMap): Array<[number, number, number, number]> {
   const segs: Array<[number, number, number, number]> = []
-  for (const route of [ENTRY_ROUTE, routes.upper, routes.lower]) {
+  for (const route of [ENTRY_ROUTE, map.routes.upper, map.routes.lower]) {
     for (let i = 1; i < route.length; i++) {
       segs.push([
         toWorldX(route[i - 1][0]),
@@ -67,9 +67,10 @@ function createNoise2D(seed = 820) {
   }
 }
 
-export function createPolarTerrain(textures: ProceduralTextures): TerrainHandle {
+export function createPolarTerrain(textures: ProceduralTextures, map: SceneMap): TerrainHandle {
   const group = new THREE.Group()
-  const roadSegments = buildWorldSegments()
+  const roadSegments = buildWorldSegments(map)
+  const tp = map.palette.terrain
   const noise = createNoise2D(820)
 
   function fbmRidged(x: number, z: number): number {
@@ -170,10 +171,10 @@ export function createPolarTerrain(textures: ProceduralTextures): TerrainHandle 
   // Procedural multi-biome vertex coloring (glacial ice, dark basalt cliff, packed blue-snow, sunlit powder snow)
   const norm = geo.attributes.normal as THREE.BufferAttribute
   const colors = new Float32Array(pos.count * 3)
-  const colDeepIce = new THREE.Color('#09273a')
-  const colBasalt = new THREE.Color('#13202c')
-  const colMidSnow = new THREE.Color('#5a8098')
-  const colBrightSnow = new THREE.Color('#cde6f4')
+  const colDeepIce = new THREE.Color(tp.deepIce)
+  const colBasalt = new THREE.Color(tp.basalt)
+  const colMidSnow = new THREE.Color(tp.midSnow)
+  const colBrightSnow = new THREE.Color(tp.brightSnow)
   const tmp = new THREE.Color()
 
   for (let i = 0; i < pos.count; i++) {
@@ -222,9 +223,9 @@ export function createPolarTerrain(textures: ProceduralTextures): TerrainHandle 
     map: textures.iceAlbedo,
     roughness: 0.14,
     metalness: 0.38,
-    color: new THREE.Color('#225c7c'),
-    emissive: new THREE.Color('#061e30'),
-    emissiveIntensity: 0.42,
+    color: new THREE.Color(tp.iceColor),
+    emissive: new THREE.Color(tp.iceEmissive),
+    emissiveIntensity: tp.iceEmissiveIntensity,
   })
   const iceMesh = new THREE.Mesh(iceGeo, iceMat)
   iceMesh.position.y = ICE_Y
@@ -310,8 +311,8 @@ export function createPolarTerrain(textures: ProceduralTextures): TerrainHandle 
         float ribbons = pow(wave1 * 0.65 + wave2 * 0.35, 2.2);
         float vFade = smoothstep(0.0, 0.25, vUv.y) * (1.0 - smoothstep(0.45, 1.0, vUv.y));
         float hFade = smoothstep(0.0, 0.18, vUv.x) * (1.0 - smoothstep(0.82, 1.0, vUv.x));
-        vec3 c1 = vec3(0.18, 0.95, 0.78);
-        vec3 c2 = vec3(0.28, 0.68, 1.0);
+        vec3 c1 = vec3(${map.palette.aurora.c1.map((v) => (Number.isInteger(v) ? v.toFixed(1) : String(v))).join(', ')});
+        vec3 c2 = vec3(${map.palette.aurora.c2.map((v) => (Number.isInteger(v) ? v.toFixed(1) : String(v))).join(', ')});
         vec3 col = mix(c1, c2, vUv.y * 0.8 + wave2 * 0.2);
         float alpha = ribbons * vFade * hFade * 0.42;
         gl_FragColor = vec4(col, alpha);
