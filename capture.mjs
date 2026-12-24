@@ -144,7 +144,9 @@ async function shoot(browser,shot,pick){
  const errors=[]
  page.on('pageerror',e=>errors.push(e.message))
  await stage('load page',60000,page.goto(`http://127.0.0.1:${port}`,{timeout:60000}))
- await stage('connect',60000,page.waitForFunction(()=>document.querySelector('#net')?.textContent.includes('已連線'),null,{timeout:60000,polling:100}))
+ // The session key marks the page as connected; the fake socket hands it over here.
+ await stage('connect',60000,page.evaluate(()=>window.__socket.onmessage({data:JSON.stringify({key:'capture'})})))
+ await stage('connected status',60000,page.waitForFunction(()=>document.querySelector('#net')?.textContent.includes('已連線'),null,{timeout:60000,polling:100}))
  await stage('hide banner',10000,page.addStyleTag({content:'#banner{display:none!important}'}))
 
  // Each state is handed to the page and drawn in one call, so the order cannot slip.
@@ -154,8 +156,7 @@ async function shoot(browser,shot,pick){
  for(const state of play(shot)){
   if(index>=first&&index<=pick.index){
    const json=JSON.stringify(state)
-   if(index===first)await stage('first frame',60000,feed(JSON.stringify({key:'capture'}),0).then(()=>feed(json,50)))
-   else await stage('frame '+(index-first),60000,feed(json,50))
+   await stage(index===first?'first frame':'frame '+(index-first),60000,feed(json,50))
   }
   index++
   if(index>pick.index)break
