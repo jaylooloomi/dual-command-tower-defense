@@ -24,6 +24,77 @@ async function lowerGpuPriority(){
 const browser=await chromium.launch({channel:process.platform==='win32'?'msedge':undefined,args})
 const result={date:new Date().toISOString(),base,browser:browser.version(),tests:[],errors:[]}
 const save=()=>writeFileSync(evidence+'/e2e.json',JSON.stringify(result,null,2))
+// Helpers shared by run() and twilight(). ctx reads the live page and game state through getters, so a
+// page swap (second tab) or a new snapshot is seen by the next call.
+function helpers(ctx){
+ const {mobile,name,log}=ctx
+ const page=()=>ctx.page
+ const st=()=>ctx.s
+ const wait=async(fn,ms=T(5000))=>{
+  const started=Date.now(),tick0=st()?.tick??0
+  const until=started+ms
+  while(!fn()){
+   if(Date.now()>until){
+    const ticksPerSecond=+(((st()?.tick??0)-tick0)/((Date.now()-started)/1000)).toFixed(1)
+    const g=st()
+    throw Error('Timeout '+fn+' '+JSON.stringify({wave:g?.wave,money:g?.money,kills:g?.kills,hp:g?.hp,tick:g?.tick,ticksPerSecond,phase:g?.phase,plan:g?.plan,towers:g?.towers,events:g?.events}))
+   }
+   await page().waitForTimeout(20)
+  }
+ }
+ const action=async(sel,opt={})=>page().locator(sel)[mobile?'tap':'click'](opt)
+ // Clicks, then waits for the result. In CI only, a click the server rejected as expired or stale is clicked again (up to 3 times).
+ const RETRYABLE=['指令已過期','局面已更新']
+ const clickUntil=async(label,first,again,done)=>{
+  let click=first
+  for(let attempt=0;;attempt++){
+   const seq=st().seq
+   await click()
+   // Only rejections recorded after this click count.
+   const until=Date.now()+T(5000)
+   let rejected=null
+   while(!done()){
+    const fresh=st().events.filter(ev=>ev.kind==='拒絕'&&ev.seq>seq).map(ev=>ev.text)
+    if(fresh.length){rejected=fresh;break}
+    if(Date.now()>until)break
+    await page().waitForTimeout(20)
+   }
+   if(done())return
+   if(!rejected){await wait(done);return}
+   const retryable=rejected.every(r=>RETRYABLE.includes(r))
+   if(!slow||!retryable||attempt>=3)throw Error(label+' rejected: '+rejected.join(', '))
+   log('retry',{label,attempt:attempt+1,rejected})
+   click=again
+  }
+ }
+ // Hold the button down while a new game state redraws the page, then let go. The click must still count.
+ const holdWhileRedrawing=async sel=>{
+  const box=await page().locator(sel).boundingBox()
+  await page().mouse.move(box.x+box.width/2,box.y+box.height/2)
+  await page().mouse.down()
+  await page().evaluate(state=>window.testSocket.onmessage({data:JSON.stringify(state)}),{...st(),power:st().power==='upper'?'lower':'upper'})
+  await page().mouse.up()
+ }
+ const pad=async i=>{
+  const pt=await page().evaluate(slot=>window.__stationProjectPad?.(slot),i)
+  if(pt)return action('canvas',{position:pt})
+  const box=await page().locator('canvas').boundingBox()
+  await action('canvas',{position:{x:box.width*pads[i].x/1000,y:box.height*pads[i].y/640}})
+ }
+ const build=async(i,type)=>{
+  await clickUntil('build '+i,async()=>{await action('#'+type);await pad(i)},()=>pad(i),()=>st().towers.some(t=>t.slot===i&&t.type===type))
+  log('build',{slot:i,type})
+ }
+ const screenshot=async id=>page().screenshot({path:evidence+'/'+name+'-'+id+'.png'})
+ // Draw n frames at full speed so the camera or scene settles. Without a GPU this is CPU-heavy, so use it only where there is no time pressure.
+ const drawFrames=async n=>{
+  if(!slow){await page().waitForTimeout(1500);return}
+  const before=await page().evaluate(()=>window.framesRun)
+  await page().evaluate(n=>{window.fastFrames=n},n)
+  await page().waitForFunction(([b,n])=>window.framesRun>=b+n,[before,n],{timeout:T(120000)})
+ }
+ return {wait,action,clickUntil,holdWhileRedrawing,pad,build,screenshot,drawFrames}
+}
 async function run(mobile){
  const viewport=mobile?{width:390,height:844}:{width:1440,height:900}
  const name=mobile?'mobile':'desktop'
@@ -74,68 +145,7 @@ async function run(mobile){
    }
   })
  })
- const wait=async(fn,ms=T(5000))=>{
-  const started=Date.now(),tick0=s?.tick??0
-  const until=started+ms
-  while(!fn()){
-   if(Date.now()>until){
-    const ticksPerSecond=+(((s?.tick??0)-tick0)/((Date.now()-started)/1000)).toFixed(1)
-    throw Error('Timeout '+fn+' '+JSON.stringify({wave:s?.wave,money:s?.money,kills:s?.kills,hp:s?.hp,tick:s?.tick,ticksPerSecond,phase:s?.phase,plan:s?.plan,towers:s?.towers,events:s?.events}))
-   }
-   await page.waitForTimeout(20)
-  }
- }
- const action=async(sel,opt={})=>page.locator(sel)[mobile?'tap':'click'](opt)
- // Clicks, then waits for the result. In CI only, a click the server rejected as expired or stale is clicked again (up to 3 times).
- const RETRYABLE=['指令已過期','局面已更新']
- const clickUntil=async(label,first,again,done)=>{
-  let click=first
-  for(let attempt=0;;attempt++){
-   const seq=s.seq
-   await click()
-   // Only rejections recorded after this click count.
-   const until=Date.now()+T(5000)
-   let rejected=null
-   while(!done()){
-    const fresh=s.events.filter(ev=>ev.kind==='拒絕'&&ev.seq>seq).map(ev=>ev.text)
-    if(fresh.length){rejected=fresh;break}
-    if(Date.now()>until)break
-    await page.waitForTimeout(20)
-   }
-   if(done())return
-   if(!rejected){await wait(done);return}
-   const retryable=rejected.every(r=>RETRYABLE.includes(r))
-   if(!slow||!retryable||attempt>=3)throw Error(label+' rejected: '+rejected.join(', '))
-   log('retry',{label,attempt:attempt+1,rejected})
-   click=again
-  }
- }
- // Hold the button down while a new game state redraws the page, then let go. The click must still count.
- const holdWhileRedrawing=async sel=>{
-  const box=await page.locator(sel).boundingBox()
-  await page.mouse.move(box.x+box.width/2,box.y+box.height/2)
-  await page.mouse.down()
-  await page.evaluate(state=>window.testSocket.onmessage({data:JSON.stringify(state)}),{...s,power:s.power==='upper'?'lower':'upper'})
-  await page.mouse.up()
- }
- const pad=async i=>{
-  const pt=await page.evaluate(slot=>window.__stationProjectPad?.(slot),i)
-  if(pt)return action('canvas',{position:pt})
-  const box=await page.locator('canvas').boundingBox()
-  await action('canvas',{position:{x:box.width*pads[i].x/1000,y:box.height*pads[i].y/640}})
- }
- const build=async(i,type)=>{
-  await clickUntil('build '+i,async()=>{await action('#'+type);await pad(i)},()=>pad(i),()=>s.towers.some(t=>t.slot===i&&t.type===type))
-  log('build',{slot:i,type})
- }
- const screenshot=async id=>page.screenshot({path:evidence+'/'+name+'-'+id+'.png'})
- // Draw n frames at full speed so the camera or scene settles. Without a GPU this is CPU-heavy, so use it only where there is no time pressure.
- const drawFrames=async n=>{
-  if(!slow){await page.waitForTimeout(1500);return}
-  const before=await page.evaluate(()=>window.framesRun)
-  await page.evaluate(n=>{window.fastFrames=n},n)
-  await page.waitForFunction(([b,n])=>window.framesRun>=b+n,[before,n],{timeout:T(120000)})
- }
+ const {wait,action,clickUntil,holdWhileRedrawing,pad,build,screenshot,drawFrames}=helpers({mobile,name,log,get page(){return page},get s(){return s}})
  try{
   await page.goto(base,{timeout:30000})
   if(slow&&process.platform==='win32')await lowerGpuPriority()
@@ -315,12 +325,27 @@ async function run(mobile){
    await wait(()=>s.phase!=='playing',180000)
    await screenshot('end')
    log('settlement',{phase:s.phase,hp:s.hp,kills:s.kills,seconds:s.tick/20})
+   // Narrow settlement: 再戰一局 and 換地圖 sit side by side inside the card.
+   await page.setViewportSize({width:390,height:844})
+   await screenshot('end-390')
+   const row=await page.evaluate(()=>{
+    const card=document.querySelector('.debrief-card').getBoundingClientRect()
+    const buttons=[...document.querySelectorAll('.debrief-actions .debrief-cta')].map(b=>b.getBoundingClientRect())
+    return {inside:buttons.every(b=>b.left>=card.left&&b.right<=card.right),sameRow:buttons.length===2&&Math.abs(buttons[0].top-buttons[1].top)<2,count:buttons.length}
+   })
+   assert(row.count===2&&row.sameRow&&row.inside,'settlement buttons must sit side by side inside the card: '+JSON.stringify(row))
+   log('narrow settlement buttons',row)
+   await page.setViewportSize(viewport)
    assert.equal(s.phase,'won')
    assert.equal(observed.size,5)
    const prior=s.roomId
    await action('#replay')
    await wait(()=>prior!==s.roomId&&s.phase==='playing'&&s.wave===1&&!s.towers.length)
    log('replay')
+   // Replay stays on the map just played (this run is 極地中繼站).
+   assert.equal(s.ridge,false)
+   assert.match(await page.locator('canvas').getAttribute('aria-label'),/極地中繼站/)
+   log('replay keeps the map',{ridge:s.ridge})
    // The slider was used above; the number key must still reach the game on an empty board
    await page.keyboard.press('1')
    await wait(()=>s.towers.some(t=>t.slot===0))
@@ -331,16 +356,14 @@ async function run(mobile){
  }catch(e){await screenshot('failure').catch(()=>{});throw e}
  finally{await page.close()}
 }
-// 暮光裂谷: pick the map, start, build one tower, release the first batch, reload and stay on the same map.
+// 暮光裂谷: pick the map, start at once, build one tower, release the first batch. Desktop then checks the
+// camera shots, a reload, and the switch back to the briefing, which must keep the map.
 async function twilight(mobile){
  const viewport=mobile?{width:390,height:844}:{width:1440,height:900}
  const name=mobile?'mobile':'desktop'
  const page=await browser.newPage({viewport,isMobile:mobile,hasTouch:mobile})
  await page.route(/^https:\/\/fonts\.(googleapis|gstatic)\.com\//,r=>r.abort())
- if(slow)await page.addInitScript(gap=>{
-  const draw=window.requestAnimationFrame.bind(window)
-  window.requestAnimationFrame=fn=>setTimeout(()=>draw(fn),gap)
- },1500)
+ if(slow)await page.addInitScript(slowFrames,5000)
  page.setDefaultTimeout(slow?30000:6000)
  let s
  const rows=[]
@@ -357,23 +380,11 @@ async function twilight(mobile){
    if(data.phase)s=data
   })
  })
- const wait=async(fn,ms=T(5000))=>{
-  const until=Date.now()+ms
-  while(!fn()){
-   if(Date.now()>until)throw Error('Timeout '+fn+' '+JSON.stringify([s?.phase,s?.tick,s?.towers]))
-   await page.waitForTimeout(20)
-  }
- }
- const action=async(sel,opt={})=>page.locator(sel)[mobile?'tap':'click'](opt)
- const pad=async i=>{
-  const pt=await page.evaluate(slot=>window.__stationProjectPad?.(slot),i)
-  assert(pt,'pad projection missing')
-  await action('canvas',{position:pt})
- }
+ const {wait,action,build,screenshot,drawFrames}=helpers({mobile,name,log,get page(){return page},get s(){return s}})
  const label=()=>page.locator('canvas').getAttribute('aria-label')
- const screenshot=async id=>page.screenshot({path:evidence+'/'+name+'-'+id+'.png'})
  try{
   await page.goto(base,{timeout:30000})
+  if(slow&&process.platform==='win32')await lowerGpuPriority()
   await wait(()=>s?.phase==='ready',T(15000))
   await page.locator('canvas').waitFor()
   await action('[data-map="ridge"]')
@@ -387,22 +398,24 @@ async function twilight(mobile){
    const sizes=await page.evaluate(()=>({width:document.documentElement.scrollWidth}))
    log('briefing layout',sizes)
    assert(sizes.width<=390)
+   // The whole briefing, including the start button, fits without scrolling.
+   const fit=await page.evaluate(()=>{const c=document.querySelector('.briefing-card');return {scroll:c.scrollHeight,client:c.clientHeight}})
+   log('briefing fits',fit)
+   assert(fit.scroll<=fit.client,'briefing card needs scrolling: '+JSON.stringify(fit))
   }else{
    // Four switches must leave exactly one canvas, and the last pick still wins.
    for(let i=0;i<4;i++)await action(`[data-map="${i%2?'ice':'ridge'}"]`)
    await action('[data-map="ridge"]')
    assert.equal(await page.locator('canvas').count(),1)
    assert.match(await label(),/暮光裂谷/)
-   log('ten switches left one canvas',{canvases:await page.locator('canvas').count()})
+   log('four switches left one canvas',{canvases:await page.locator('canvas').count()})
   }
+  // Start and build at once: the first frame after the map change may not be drawn yet, so the pad click must still count.
   await action('#start')
   await wait(()=>s.phase==='playing')
   assert.equal(s.ridge,true)
   log('started on ridge',{ridge:s.ridge,plan:s.plan})
-  await action('#gun')
-  await pad(2)
-  await wait(()=>s.towers.some(t=>t.slot===2))
-  log('build',{slot:2,type:'gun'})
+  await build(2,'gun')
   await wait(()=>s.last,T(20000))
   assert.equal(s.last.lane,'lower')
   log('first batch',{last:s.last})
@@ -415,7 +428,7 @@ async function twilight(mobile){
   }else{
    for(const preset of ['tactical','top','cinematic']){
     await action(`[data-cam="${preset}"]`)
-    await page.waitForTimeout(T(2500))
+    await drawFrames(8)
     await screenshot('camera-'+preset)
    }
    s=undefined
@@ -425,6 +438,14 @@ async function twilight(mobile){
    assert.match(await label(),/暮光裂谷/)
    assert.equal(await page.locator('[data-map]').first().isVisible(),false)
    log('reload kept ridge',{ridge:s.ridge,label:await label()})
+   // The switch button sits in the settlement card, so it is clicked from the DOM. It reloads into the briefing.
+   s=undefined
+   await page.evaluate(()=>{setTimeout(()=>document.querySelector('#debrief-switch').click(),0)})
+   await wait(()=>s?.phase==='ready',T(15000))
+   await page.locator('#briefing').waitFor()
+   await page.locator('[data-map="ridge"][aria-pressed="true"]').waitFor()
+   assert.match(await label(),/暮光裂谷/)
+   log('switch back keeps ridge',{phase:s.phase})
   }
  }catch(e){await screenshot('failure').catch(()=>{});throw e}
  finally{await page.close()}

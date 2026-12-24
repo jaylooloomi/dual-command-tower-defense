@@ -1193,6 +1193,10 @@ button:disabled {
   .map-picker .map-code {
     display: none;
   }
+  /* Narrow briefing: the small kicker line is dropped so the start button is not cut off */
+  .briefing-card .briefing-kicker {
+    display: none;
+  }
   .briefing-card {
     max-height: calc(100% - 12px);
     overflow-y: auto;
