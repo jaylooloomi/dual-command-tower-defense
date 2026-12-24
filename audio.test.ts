@@ -13,7 +13,8 @@ class Param{
 }
 
 class Node{
- connect<T>(n:T){return n}
+ outputs:any[]=[]
+ connect<T>(n:T){this.outputs.push(n);return n}
  disconnect(){}
 }
 
@@ -27,34 +28,36 @@ function fakeStorage(init:Record<string,string>={}){
 }
 
 function fakeContext(){
- const counts={oscillators:0,sources:0}
+ const counts={oscillators:0,sources:0,suspends:0,resumes:0}
  const panners:any[]=[]
+ const gains:any[]=[]
  const ctx:any={
-  sampleRate:48000,currentTime:0,state:'running',destination:new Node(),counts,panners,
-  createGain(){const g:any=new Node();g.gain=new Param();return g},
+  sampleRate:48000,currentTime:0,state:'running',destination:new Node(),counts,panners,gains,
+  createGain(){const g:any=new Node();g.gain=new Param();gains.push(g);return g},
   createBuffer(_ch:number,len:number){return {getChannelData:()=>new Float32Array(len)}},
   createBufferSource(){counts.sources++;const s:any=new Node();s.start=()=>{};s.stop=()=>{};return s},
   createBiquadFilter(){const f:any=new Node();f.type='lowpass';f.frequency=new Param();f.Q=new Param();return f},
   createOscillator(){counts.oscillators++;const o:any=new Node();o.frequency=new Param();o.start=()=>{};o.stop=()=>{};return o},
   createStereoPanner(){const p:any=new Node();p.pan=new Param();panners.push(p);return p},
-  resume(){return Promise.resolve()},
-  suspend(){return Promise.resolve()},
+  resume(){counts.resumes++;return Promise.resolve()},
+  suspend(){counts.suspends++;return Promise.resolve()},
  }
  return ctx
 }
 
 function makeEngine(opts:{storage?:any,hidden?:boolean}={}){
  const clock={t:1000}
+ const screen={hidden:!!opts.hidden}
  const ctx=fakeContext()
  const storage=opts.storage??fakeStorage()
  const engine=new TacticalAudioEngine({
   createContext:()=>ctx,
   storage,
-  isHidden:()=>!!opts.hidden,
+  isHidden:()=>screen.hidden,
   now:()=>clock.t,
  } as any)
  engine.unlock()
- return {engine,ctx,storage,clock}
+ return {engine,ctx,storage,clock,screen}
 }
 
 const near=(actual:number|null,expected:number)=>assert.ok(actual!==null&&Math.abs(actual-expected)<1e-9,`expected ${expected}, got ${actual}`)
@@ -219,4 +222,56 @@ test('a storage that throws does not break the engine',()=>{
  assert.equal(engine.volume(),100)
  assert.doesNotThrow(()=>engine.setVolume(40))
  assert.equal(engine.volume(),40)
+})
+
+test('a volume left unreleased before a reload is still remembered for the next reload',()=>{
+ const storage=fakeStorage()
+ makeEngine({storage}).engine.setVolume(20)
+ const second=makeEngine({storage}).engine
+ assert.equal(second.volume(),20)
+ second.setVolume(0)
+ const third=makeEngine({storage}).engine
+ assert.equal(third.volume(),0)
+ assert.equal(third.toggle(),true)
+ assert.equal(third.volume(),20)
+})
+
+test('switching tabs suspends the audio, and coming back resumes it only when sound is on',()=>{
+ const {engine,ctx,screen}=makeEngine()
+ screen.hidden=true
+ engine.visibilityChanged()
+ assert.equal(ctx.counts.suspends,1)
+ screen.hidden=false
+ engine.visibilityChanged()
+ assert.equal(ctx.counts.resumes,1)
+ engine.setVolume(0)
+ screen.hidden=true
+ engine.visibilityChanged()
+ screen.hidden=false
+ engine.visibilityChanged()
+ assert.equal(ctx.counts.suspends,2)
+ assert.equal(ctx.counts.resumes,1)
+})
+
+test('muting silences the wind bed, which runs through the master gain',()=>{
+ const {engine,ctx}=makeEngine()
+ const [master,wind]=ctx.gains
+ assert.ok(wind.outputs.includes(master),'wind routes into the master gain')
+ engine.setVolume(50)
+ assert.ok(Math.abs(master.gain.value-0.16)<1e-9)
+ engine.setVolume(0)
+ assert.equal(master.gain.value,0)
+ assert.equal(engine.outputLevel(),0)
+})
+
+test('a drag that ends without a change event still leaves a restorable volume once the next drag starts',()=>{
+ const {engine}=makeEngine()
+ engine.setVolume(100)
+ engine.commitVolume()
+ engine.setVolume(20)
+ // no change event (drag cancelled); the next pointerdown commits the volume current at that moment
+ engine.commitVolume()
+ engine.setVolume(0)
+ assert.equal(engine.toggle(),true)
+ assert.equal(engine.volume(),20)
 })

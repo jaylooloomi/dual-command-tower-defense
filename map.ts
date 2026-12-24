@@ -83,8 +83,9 @@ export function mount(
   scene.fog = new THREE.FogExp2(palette.fog.color, palette.fog.density)
 
   // Procedural HDR Arctic Sky Environment Reflections
-  const envMap = createArcticEnvironment(renderer, palette)
-  scene.environment = envMap
+  // The PMREM output is a render target; keep the target so dispose() can release it, not just its texture.
+  const envTarget = createArcticEnvironment(renderer, palette)
+  scene.environment = envTarget.texture
 
   // Camera
   const camera = new THREE.PerspectiveCamera(38, initW / initH, 1.0, 420)
@@ -289,9 +290,11 @@ export function mount(
   canvas.addEventListener('wheel', onWheel, { passive: false })
 
   // --- RESPONSIVE RESIZE OBSERVER ---
+  let viewportHeight = initH
   function handleResize() {
     const w = Math.max(el.clientWidth || 1000, 280)
     const h = Math.max(el.clientHeight || Math.round(w * 0.64), 180)
+    viewportHeight = h
     camera.aspect = w / h
     camera.updateProjectionMatrix()
     renderer.setSize(w, h, false)
@@ -436,7 +439,7 @@ export function mount(
       lowerReleased,
       manual: !!s.manual,
     })
-    enemies.update(elapsed, dt, camera)
+    enemies.update(elapsed, dt, camera, viewportHeight)
     towers.update(elapsed, dt)
     vfx.update(elapsed, dt)
 
@@ -517,7 +520,10 @@ export function mount(
         }
       })
       textures.dispose()
-      envMap.dispose()
+      sunLight.shadow.dispose()
+      vfx.dispose()
+      envTarget.dispose()
+      outputPass.dispose()
       bloomPass.dispose()
       composer.dispose()
       renderer.renderLists.dispose()

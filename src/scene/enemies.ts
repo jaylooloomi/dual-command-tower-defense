@@ -20,8 +20,10 @@ interface EnemyEntity {
   isHeavy: boolean
   isBoss: boolean
   beaconMat?: THREE.MeshBasicMaterial
-  nameTag?: THREE.Mesh
+  label?: THREE.Group
+  bossName?: THREE.Mesh
   nameMat?: THREE.MeshBasicMaterial
+  frostOwn?: THREE.Material
   root: THREE.Group
   bodyGroup: THREE.Group
   frostShell: THREE.Mesh
@@ -51,10 +53,15 @@ export interface EnemiesHandle {
       onHit?: (pos: THREE.Vector3, isBoss: boolean) => void
     }
   ) => void
-  update: (time: number, dt: number, camera: THREE.Camera) => void
+  update: (time: number, dt: number, camera: THREE.Camera, viewportPx: number) => void
   getWorldPositions: () => Map<number, THREE.Vector3>
   clear: () => void
 }
+
+// The boss label is drawn in screen pixels: its size is set from the viewport each frame, so zoom does not change it.
+const BOSS_LABEL_HEIGHT = 4.6
+const BOSS_NAME_CENTER_PX = 18
+const BOSS_BAR_HALF_PX = 33
 
 export function createEnemiesSystem(textures: ProceduralTextures, map: SceneMap): EnemiesHandle {
   const group = new THREE.Group()
@@ -86,35 +93,48 @@ export function createEnemiesSystem(textures: ProceduralTextures, map: SceneMap)
   const hpFillGeo = new THREE.PlaneGeometry(2.8, 0.28)
   const hpBgMat = new THREE.MeshBasicMaterial({ color: '#050d15', transparent: true, opacity: 0.92, depthTest: false })
   const eliteFrameMat = new THREE.MeshBasicMaterial({ color: '#ffbe55', transparent: true, opacity: 0.96, depthTest: false })
-  const nameTagGeo = new THREE.PlaneGeometry(3.6, 0.9)
+  // Boss label pieces, in pixels (the label group is scaled to pixels every frame)
+  const bossNameGeo = new THREE.PlaneGeometry(124, 22)
+  const bossBarBgGeo = new THREE.PlaneGeometry(72, 7)
+  const bossBarFillGeo = new THREE.PlaneGeometry(2 * BOSS_BAR_HALF_PX, 4.5)
+  const tmpWorld = new THREE.Vector3()
   let bossNameTex: THREE.CanvasTexture | null = null
 
   function getBossNameTexture(): THREE.CanvasTexture {
     if (bossNameTex) return bossNameTex
     const c = document.createElement('canvas')
     c.width = 512
-    c.height = 128
+    c.height = 92
     const ctx = c.getContext('2d')!
-    ctx.font = '800 80px "Noto Sans TC", "JetBrains Mono", sans-serif'
+    // Dark plate behind the name, so it reads on snow, ice and the white hit flash
+    ctx.fillStyle = 'rgba(4, 12, 20, 0.8)'
+    ctx.fillRect(0, 0, 512, 92)
+    ctx.font = '800 58px "Noto Sans TC", "JetBrains Mono", sans-serif'
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
-    ctx.lineWidth = 14
-    ctx.strokeStyle = 'rgba(4, 12, 20, 0.95)'
-    ctx.strokeText('破冰重甲', 256, 66)
     ctx.fillStyle = '#ffd27a'
-    ctx.fillText('破冰重甲', 256, 66)
+    ctx.fillText('破冰重甲', 256, 47)
     bossNameTex = new THREE.CanvasTexture(c)
     bossNameTex.colorSpace = THREE.SRGBColorSpace
     return bossNameTex
   }
 
+  // Geometry shared by every enemy. It must outlive any single enemy, so disposeEntity skips it.
+  const sharedGeometries = new Set<THREE.BufferGeometry>([hpBgGeo, hpFillGeo, bossNameGeo, bossBarBgGeo, bossBarFillGeo])
+
   function disposeEntity(ent: EnemyEntity) {
     group.remove(ent.root)
+    // Each enemy builds its own body geometry, so release it here or it stays in GPU memory after the enemy is gone.
+    ent.root.traverse((obj) => {
+      const mesh = obj as THREE.Mesh
+      if (mesh.isMesh && !sharedGeometries.has(mesh.geometry)) mesh.geometry.dispose()
+    })
     ent.hullMat.dispose()
     ent.coreMat.dispose()
     ent.hpFillMat.dispose()
     ent.beaconMat?.dispose()
     ent.nameMat?.dispose()
+    ent.frostOwn?.dispose()
   }
 
   function buildEnemyMesh(e: EnemySnapshot): EnemyEntity {
@@ -281,45 +301,56 @@ export function createEnemiesSystem(textures: ProceduralTextures, map: SceneMap)
       bodyGroup.add(core)
     }
 
-    // Translucent crystalline frost encasement when Cryo-Slowed
+    // Translucent crystalline frost encasement when Cryo-Slowed. The boss gets its own, more transparent, material.
+    const frostOwn = isBoss ? frostMat.clone() : undefined
+    if (frostOwn) frostOwn.opacity = 0.35
     const frostShell = new THREE.Mesh(
       new THREE.DodecahedronGeometry(isHeavy ? 1.85 : 1.35, 0),
-      frostMat
+      frostOwn ?? frostMat
     )
     frostShell.position.y = isHeavy ? 1.15 : 0.92
     frostShell.scale.set(1.15, 0.78, 1.0)
     frostShell.visible = false
     bodyGroup.add(frostShell)
 
-    // Crisp billboarded tactical health bar above unit
-    const hpBarBg = new THREE.Mesh(hpBgGeo, isHeavy ? eliteFrameMat : hpBgMat)
-    hpBarBg.position.y = isBoss ? 4.9 : isHeavy ? 3.4 : 2.65
-    hpBarBg.scale.set(isHeavy ? 1.32 : 1.0, isHeavy ? 1.25 : 1.0, 1)
-    hpBarBg.renderOrder = 20
-
-    if (isHeavy) {
-      const innerDark = new THREE.Mesh(new THREE.PlaneGeometry(2.42, 0.26), hpBgMat)
-      innerDark.position.z = 0.005
-      innerDark.renderOrder = 21
-      hpBarBg.add(innerDark)
+    // Crisp billboarded tactical health bar above unit. The boss uses a screen-sized label instead.
+    const hpFillMat = new THREE.MeshBasicMaterial({ color: '#ff524d', depthTest: false })
+    let label: THREE.Group | undefined
+    let bossName: THREE.Mesh | undefined
+    let nameMat: THREE.MeshBasicMaterial | undefined
+    let hpBarBg: THREE.Mesh
+    if (isBoss) {
+      label = new THREE.Group()
+      label.position.y = BOSS_LABEL_HEIGHT
+      nameMat = new THREE.MeshBasicMaterial({ map: getBossNameTexture(), transparent: true, depthTest: false })
+      const name = new THREE.Mesh(bossNameGeo, nameMat)
+      name.position.y = BOSS_NAME_CENTER_PX
+      name.renderOrder = 23
+      label.add(name)
+      bossName = name
+      hpBarBg = new THREE.Mesh(bossBarBgGeo, hpBgMat)
+      hpBarBg.renderOrder = 20
+      label.add(hpBarBg)
+      root.add(label)
+    } else {
+      hpBarBg = new THREE.Mesh(hpBgGeo, isHeavy ? eliteFrameMat : hpBgMat)
+      hpBarBg.position.y = isHeavy ? 3.4 : 2.65
+      hpBarBg.scale.set(isHeavy ? 1.32 : 1.0, isHeavy ? 1.25 : 1.0, 1)
+      hpBarBg.renderOrder = 20
+      if (isHeavy) {
+        const innerDark = new THREE.Mesh(new THREE.PlaneGeometry(2.42, 0.26), hpBgMat)
+        innerDark.position.z = 0.005
+        innerDark.renderOrder = 21
+        hpBarBg.add(innerDark)
+      }
+      root.add(hpBarBg)
     }
 
-    const hpFillMat = new THREE.MeshBasicMaterial({ color: '#ff524d', depthTest: false })
-    const hpBarFill = new THREE.Mesh(hpFillGeo, hpFillMat)
+    const hpBarFill = new THREE.Mesh(isBoss ? bossBarFillGeo : hpFillGeo, hpFillMat)
     hpBarFill.position.z = 0.01
     hpBarFill.renderOrder = 22
     hpBarBg.add(hpBarFill)
-    root.add(hpBarBg)
 
-    let nameMat: THREE.MeshBasicMaterial | undefined
-    let nameTag: THREE.Mesh | undefined
-    if (isBoss) {
-      nameMat = new THREE.MeshBasicMaterial({ map: getBossNameTexture(), transparent: true, depthTest: false })
-      nameTag = new THREE.Mesh(nameTagGeo, nameMat)
-      nameTag.position.y = 5.6
-      nameTag.renderOrder = 23
-      root.add(nameTag)
-    }
 
     const [wx, wy, wz] = lanePositionWorld(map, e.lane, Math.max(0, e.p), ROAD_Y)
     const heading = laneHeading(map, e.lane, Math.max(0, e.p))
@@ -333,8 +364,10 @@ export function createEnemiesSystem(textures: ProceduralTextures, map: SceneMap)
       isHeavy,
       isBoss,
       beaconMat,
-      nameTag,
+      label,
+      bossName,
       nameMat,
+      frostOwn,
       root,
       bodyGroup,
       frostShell,
@@ -391,7 +424,7 @@ export function createEnemiesSystem(textures: ProceduralTextures, map: SceneMap)
         // Update health bar fill width & color
         const ratio = Math.max(0.001, Math.min(1, ent.hp / ent.max))
         ent.hpBarFill.scale.x = ratio
-        ent.hpBarFill.position.x = ent.isBoss ? -(1 - ratio) * 1.4 : -(1 - ratio) * 1.19
+        ent.hpBarFill.position.x = ent.isBoss ? -(1 - ratio) * BOSS_BAR_HALF_PX : -(1 - ratio) * 1.19
         ent.hpFillMat.color.set(ent.slowed ? '#76d8ff' : ent.isHeavy ? '#ff8b3d' : '#ff4d48')
       }
 
@@ -408,7 +441,12 @@ export function createEnemiesSystem(textures: ProceduralTextures, map: SceneMap)
         worldPositions.delete(id)
       }
     },
-    update(time, dt, camera) {
+    update(time, dt, camera, viewportPx) {
+      const fov = (camera as THREE.PerspectiveCamera).fov ?? 38
+      const pixelsHeight = viewportPx > 0 ? viewportPx : 600
+      // Phone-height canvas: the boss label is drawn smaller (name 12 px, bar 46 x 5 px)
+      const small = viewportPx > 0 && viewportPx < 300
+      const pxFactor = 2 * Math.tan(THREE.MathUtils.degToRad(fov) / 2) / pixelsHeight
       for (const [id, ent] of entities) {
         // Predict smooth 60fps forward progress at authoritative speed, gently corrected to server pTarget
         const speedPerSec = (ent.slowed ? 0.48 : 1.0) / (ent.lane === 'lower' ? 275 : 385) * 20
@@ -436,8 +474,10 @@ export function createEnemiesSystem(textures: ProceduralTextures, map: SceneMap)
         // Hit flash white-hot emissive pulse
         if (ent.hitFlash > 0.001) {
           ent.hitFlash = Math.max(0, ent.hitFlash - dt * 6.5)
-          ent.hullMat.emissive.setRGB(ent.hitFlash * 1.6, ent.hitFlash * 1.2, ent.hitFlash * 0.9)
-          ent.hullMat.emissiveIntensity = 1.4
+          // The boss flash is kept to 30% so its shape stays visible when hit
+          const flash = ent.isBoss ? 0.3 : 1
+          ent.hullMat.emissive.setRGB(ent.hitFlash * 1.6 * flash, ent.hitFlash * 1.2 * flash, ent.hitFlash * 0.9 * flash)
+          ent.hullMat.emissiveIntensity = 1.4 * flash
         } else if (ent.slowed) {
           ent.hullMat.emissive.set('#2278b8')
           ent.hullMat.emissiveIntensity = 0.75
@@ -447,11 +487,20 @@ export function createEnemiesSystem(textures: ProceduralTextures, map: SceneMap)
         }
 
         // Billboard HP bar cleanly toward camera
-        ent.hpBarBg.quaternion.copy(camera.quaternion)
+        // Boss: the label faces the camera and is scaled so one pixel stays one pixel on screen
+        if (ent.label && ent.bossName) {
+          ent.bossName.scale.setScalar(small ? 12 / 14 : 1)
+          ent.bossName.position.y = small ? 16 : BOSS_NAME_CENTER_PX
+          ent.hpBarBg.scale.set(small ? 46 / 72 : 1, small ? 5 / 7 : 1, 1)
+          const distance = ent.root.getWorldPosition(tmpWorld).distanceTo(camera.position)
+          ent.label.scale.setScalar(distance * pxFactor)
+          ent.label.quaternion.copy(camera.quaternion)
+        } else {
+          ent.hpBarBg.quaternion.copy(camera.quaternion)
+        }
 
-        // Boss: blink its beacons and keep the name tag facing the camera
+        // Boss: blink its beacons
         if (ent.beaconMat) ent.beaconMat.opacity = 0.45 + 0.55 * Math.abs(Math.sin(time * 5 + id))
-        if (ent.nameTag) ent.nameTag.quaternion.copy(camera.quaternion)
 
         ent.worldPos.set(wx, wy + (ent.isBoss ? 1.6 : ent.isHeavy ? 1.3 : 1.0), wz)
         worldPositions.set(id, ent.worldPos)

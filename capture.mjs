@@ -26,7 +26,11 @@ const shots=[
  {name:'armor-wave3',ridge:false,wave:3,types:['gun','blast','slow'],slots:[0,1,2],route:'auto',viewport:[1440,900],zoom:70,score:armorScore},
  {name:'icebreaker-ice',ridge:false,wave:5,types:['gun','blast','slow'],slots:[0,1,2],route:'auto',viewport:[1440,900],zoom:60,score:bossScore},
  {name:'icebreaker-ridge',ridge:true,wave:5,types:RIDGE_TYPES,slots:[2,1,0],route:'auto',viewport:[1440,900],zoom:60,score:bossScore},
- {name:'icebreaker-390',ridge:false,wave:5,types:['gun','blast','slow'],slots:[0,1,2],route:'auto',viewport:[390,844],score:bossScore,sameAs:'icebreaker-ice'},
+ {name:'icebreaker-390',ridge:false,wave:5,types:['gun','blast','slow'],slots:[0,1,2],route:'auto',viewport:[390,844],zoom:75,score:bossScore,sameAs:'icebreaker-ice'},
+ // Same tick as icebreaker-ice, camera left at the player's default distance.
+ {name:'icebreaker-default',ridge:false,wave:5,types:['gun','blast','slow'],slots:[0,1,2],route:'auto',viewport:[1440,900],score:bossScore,sameAs:'icebreaker-ice'},
+ // The boss has just been hit and is slowed, so the frost and the hit flash are on screen.
+ {name:'icebreaker-hit',ridge:false,wave:5,types:['gun','blast','slow'],slots:[0,1,2],route:'auto',viewport:[1440,900],zoom:60,score:hitScore},
 ]
 
 // Enemies in the lane that the camera shows (p from 0 to 1 along the route).
@@ -41,14 +45,25 @@ function armorScore(s){
  return heavy>=2&&normal>=2?heavy*3+normal:-1
 }
 
-// Icebreaker shot: the boss is alive in the middle of its route. The batch spawns the boss last, so it trails the others;
-// a tick where nothing else is near it keeps its name and bar readable, and the middle of the route is preferred.
-function bossScore(s){
+// Icebreaker shot: the boss is alive in the middle of its route, not hit or slowed in the last 5 ticks (so its
+// shape and name are not covered by the hit flash or the frost). Nothing else may be near it on the route.
+// ctx.relaxSlow lets a slowed boss through when no unslowed tick exists.
+function bossScore(s,ctx){
  if(s.wave!==5||s.phase!=='playing')return -1
  const boss=s.enemies.find(e=>e.boss&&e.hp>0&&e.p>.3&&e.p<.65)
  if(!boss)return -1
+ if(ctx.hit)return -1
+ if(!ctx.relaxSlow&&boss.slow>s.tick)return -1
  const near=onRoute(s).filter(e=>e!==boss&&Math.abs(e.p-boss.p)<.1).length
  return near===0?1000-Math.abs(boss.p-.5)*100:-near
+}
+
+// Hit shot: the boss lost HP this tick and is slowed, in the middle of its route.
+function hitScore(s,ctx){
+ if(s.wave!==5||s.phase!=='playing')return -1
+ const boss=s.enemies.find(e=>e.boss&&e.hp>0&&e.p>.3&&e.p<.65)
+ if(!boss||!ctx.justHit||boss.slow<=s.tick)return -1
+ return 1000-Math.abs(boss.p-.5)*100
 }
 
 // One deterministic play. Yields the room state after every tick. Commands follow the same rules as balance.mjs.
@@ -73,20 +88,34 @@ function* play(shot){
 }
 
 // Pass 1: run the play with no browser and find the tick the score likes best (earliest on a tie).
-function pickTick(shot){
+// The boss's HP over the last 6 ticks tells whether it was hit recently; a strict scan is tried first.
+function scan(shot,relaxSlow){
  let best={score:-1,index:-1,tick:-1,state:null},index=0,end=null
+ const hp=[]
  for(const s of play(shot)){
-  const score=shot.score(s)
+  const boss=s.enemies.find(e=>e.boss&&e.hp>0)
+  hp.push(boss?boss.hp:null)
+  if(hp.length>6)hp.shift()
+  const pairs=hp.slice(1).map((h,i)=>[hp[i],h])
+  const ctx={
+   relaxSlow,
+   justHit:pairs.length>0&&pairs[pairs.length-1][0]!==null&&pairs[pairs.length-1][1]!==null&&pairs[pairs.length-1][1]<pairs[pairs.length-1][0],
+   hit:pairs.some(([a,b])=>a!==null&&b!==null&&b<a)
+  }
+  const score=shot.score(s,ctx)
   if(score>best.score)best={score,index,tick:s.tick,state:structuredClone(s)}
   index++
   end=s
  }
- assert(best.index>=0,shot.name+': no tick matches')
- // How the whole play ended, so a layout that loses is visible in the output.
- best.end={phase:end.phase,wave:end.wave,core:end.hp,tick:end.tick}
+ best.end=end?{phase:end.phase,wave:end.wave,core:end.hp,tick:end.tick}:null
  return best
 }
-
+function pickTick(shot){
+ let best=scan(shot,false)
+ if(best.index<0)best=scan(shot,true)
+ assert(best.index>=0,shot.name+': no tick matches')
+ return best
+}
 function describe(state){
  const enemies=onRoute(state).map(e=>`${e.lane}${e.heavy?'/重甲':''}${e.boss?'/破冰':''} p=${e.p.toFixed(2)} hp=${Math.round(e.hp)}`)
  return {tick:state.tick,wave:state.wave,core:state.hp,phase:state.phase,enemies}

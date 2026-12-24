@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shot: [armor-wave3, icebreaker-ice, icebreaker-ridge, icebreaker-390]
+        shot: [armor-wave3, icebreaker-ice, icebreaker-default, icebreaker-hit, icebreaker-ridge, icebreaker-390]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

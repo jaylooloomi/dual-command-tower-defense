@@ -37,6 +37,9 @@ export function guardrailPieces(points: Array<[number, number]>, width: number, 
   })
   // Turn at joint i (between span i-1 and span i), signed: positive turns toward the +1 side.
   const turnAt = (i: number) => wrap(spans[i].angle - spans[i - 1].angle)
+  // How far a mitred rail moves past the joint. Capped at twice the offset: a near hairpin would
+  // otherwise send the rail far out, and tan() blows up at a full turn.
+  const shift = (turn: number) => Math.min(offset * Math.tan(Math.abs(turn) / 2), 2 * offset)
   const pieces: RailPiece[] = []
   spans.forEach((span, i) => {
     for (const side of sides) {
@@ -45,14 +48,14 @@ export function guardrailPieces(points: Array<[number, number]>, width: number, 
       if (i > 0) {
         const turn = turnAt(i)
         if (Math.abs(turn) > MITER_MIN) {
-          const t = offset * Math.tan(Math.abs(turn) / 2)
+          const t = shift(turn)
           start = Math.sign(turn) === side ? t : -t
         }
       }
       if (i + 1 < spans.length) {
         const turn = turnAt(i + 1)
         if (Math.abs(turn) > MITER_MIN) {
-          const t = offset * Math.tan(Math.abs(turn) / 2)
+          const t = shift(turn)
           end = span.len + (Math.sign(turn) === side ? -t : t)
         }
       }
@@ -64,7 +67,8 @@ export function guardrailPieces(points: Array<[number, number]>, width: number, 
         side: side as -1 | 1,
         cx: span.ax + Math.cos(span.angle) * along + nx,
         cz: span.az + Math.sin(span.angle) * along + nz,
-        length: end - start,
+        // Never negative: a very short span with mitred joints on both ends would otherwise invert
+        length: Math.max(0, end - start),
         angle: span.angle,
       })
     }
