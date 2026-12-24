@@ -604,8 +604,10 @@ volumeSlider.addEventListener('change', () => {
   audio.commitVolume()
   audio.preview()
 })
-// After a mouse or touch drag, drop focus so 1–8 and Q/W/E shortcuts work again
-volumeSlider.addEventListener('pointerup', () => volumeSlider.blur())
+// Before each drag, remember the volume it starts from, in case the drag ends without a change event (e.g. a system gesture takes the pointer)
+volumeSlider.addEventListener('pointerdown', () => audio.commitVolume())
+// After a mouse or touch drag, drop focus so 1–8 and Q/W/E shortcuts work again, including when the drag is cancelled
+for (const type of ['pointerup', 'pointercancel']) volumeSlider.addEventListener(type, () => volumeSlider.blur())
 syncSfx()
 
 $('bloom-toggle').onclick = () => {
@@ -628,15 +630,20 @@ function handOver() {
 }
 $('handover-new').onclick = () => location.reload()
 
-// WebSocket session connection with auto-resume
+// WebSocket session connection with auto-resume.
+// seatGeneration lives only in memory: a reload starts without it, so the server treats the reload as a takeover,
+// while an automatic reconnect in the same page sends it back and resumes the seat.
+let seatGeneration: number | undefined
 function connect() {
   const proto = location.protocol === 'https:' ? 'wss://' : 'ws://'
   ws = new WebSocket(proto + location.host + '/play')
-  ws.onopen = () => ws.send(JSON.stringify({ resume: sessionStorage.seat }))
+  ws.onopen = () => ws.send(JSON.stringify({ resume: sessionStorage.seat, generation: seatGeneration }))
   ws.onmessage = (e) => {
     const v = JSON.parse(e.data)
     if (v.key) {
       sessionStorage.seat = v.key
+      seatGeneration = v.generation
+
       set('net', '● 已連線')
       return
     }
