@@ -126,9 +126,12 @@ function applyCopy(id: StationId) {
 
 function syncMapPicker() {
   document.querySelectorAll<HTMLButtonElement>('[data-map]').forEach((btn) => {
-    const on = btn.dataset.map === mapId
+    const id = btn.dataset.map as StationId
+    const on = id === mapId
     btn.classList.toggle('active', on)
     btn.setAttribute('aria-pressed', String(on))
+    btn.querySelector('.map-name')!.textContent = stationCopy[id].label
+    btn.querySelector('.map-code')!.textContent = ' · ' + stationCopy[id].code
   })
 }
 
@@ -141,6 +144,8 @@ function mountStation(id: StationId) {
   if (!bloom) station.setBloom(false)
   applyCopy(id)
   syncMapPicker()
+  // The comms log shows the previous map's intro until the next redraw; force one.
+  previous = ''
 }
 
 mountStation(mapId)
@@ -500,6 +505,11 @@ document.querySelectorAll<HTMLButtonElement>('[data-map]').forEach((btn) => {
 $('briefing-start').onclick = triggerStart
 $('replay').onclick = triggerReplay
 $('debrief-replay').onclick = triggerReplay
+// Back to the briefing so the other map can be picked; the picker remembers this tab's last choice
+$('debrief-switch').onclick = () => {
+  sessionStorage.removeItem('seat')
+  location.reload()
+}
 
 $('skip').onclick = () => send('skip')
 $('retry').onclick = () => {

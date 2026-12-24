@@ -500,6 +500,17 @@ canvas {
   border-color: var(--border-subtle);
 }
 
+.debrief-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.debrief-actions .debrief-cta {
+  flex: 1 1 0;
+  min-width: 0;
+  width: auto;
+}
+
 .briefing-cta,
 .debrief-cta {
   width: 100%;
@@ -1173,9 +1184,18 @@ button:disabled {
     margin-bottom: 8px;
   }
   .map-picker .map-option {
-    flex-basis: 140px;
+    flex: 1 1 auto;
     min-height: 32px;
+    padding: 4px 8px;
     font-size: 12px;
+    white-space: nowrap;
+  }
+  .map-picker .map-code {
+    display: none;
+  }
+  .briefing-card {
+    max-height: calc(100% - 12px);
+    overflow-y: auto;
   }
   .briefing-cta {
     height: 36px;

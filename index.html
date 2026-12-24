@@ -88,8 +88,8 @@
               <h2 id="briefing-title">極地中繼站防衛作戰</h2>
               <p id="briefing-lead">你指揮 <strong>8 座防禦塔基座</strong> 與電力過載系統，<strong>岔口班長</strong> 負責即時分流上下路線與釋放批次。守住極地核心，撐過五波強襲。</p>
               <div class="map-picker" role="group" aria-label="選擇作戰地圖">
-                <button type="button" class="tool-btn map-option active" data-map="ice" aria-pressed="true">極地中繼站 · STATION 07</button>
-                <button type="button" class="tool-btn map-option" data-map="ridge" aria-pressed="false">暮光裂谷 · STATION 08</button>
+                <button type="button" class="tool-btn map-option active" data-map="ice" aria-pressed="true"><span class="map-name">極地中繼站</span><span class="map-code"> · STATION 07</span></button>
+                <button type="button" class="tool-btn map-option" data-map="ridge" aria-pressed="false"><span class="map-name">暮光裂谷</span><span class="map-code"> · STATION 08</span></button>
               </div>
               <div class="briefing-pills">
                 <span><strong>Q / W / E</strong> 切換砲塔</span>
@@ -114,7 +114,10 @@
                 <div><span>完成波次</span><b id="debrief-waves">05 / 05</b></div>
                 <div><span>作戰時長</span><b id="debrief-time">00:00</b></div>
               </div>
-              <button type="button" class="primary debrief-cta" id="debrief-replay">↺ 再戰一局</button>
+              <div class="debrief-actions">
+                <button type="button" class="primary debrief-cta" id="debrief-replay">↺ 再戰一局</button>
+                <button type="button" class="tool-btn debrief-cta" id="debrief-switch">換地圖</button>
+              </div>
             </div>
           </div>
 

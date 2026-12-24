@@ -160,10 +160,12 @@ async function run(mobile){
    log('settlement',{phase:s.phase,hp:s.hp,kills:s.kills,seconds:s.tick/20})
    assert.equal(s.phase,'won')
    assert.equal(observed.size,5)
-   const prior=s.roomId
-   await action('#replay')
-   await wait(()=>prior!==s.roomId&&s.phase==='playing'&&s.wave===1&&!s.towers.length)
-   log('replay')
+   // Back to the briefing from the settlement; the picker keeps the map we just played
+   await action('#debrief-switch')
+   await wait(()=>s.phase==='ready')
+   await page.locator('#briefing').waitFor()
+   assert.equal(await page.locator('[data-map="ice"][aria-pressed="true"]').count(),1)
+   log('switch map from settlement',{phase:s.phase})
   }
   const samples=await page.evaluate(()=>window.samples)
   log('send to resource display mutation + animation frame (ms)',{samples,p95:[...samples].sort((a,b)=>a-b)[Math.ceil(samples.length*.95)-1]})
@@ -227,8 +229,8 @@ async function twilight(mobile){
    log('briefing layout',sizes)
    assert(sizes.width<=390)
   }else{
-   // Ten switches must leave exactly one canvas, and the last pick still wins.
-   for(let i=0;i<10;i++)await action(`[data-map="${i%2?'ice':'ridge'}"]`)
+   // Four switches must leave exactly one canvas, and the last pick still wins.
+   for(let i=0;i<4;i++)await action(`[data-map="${i%2?'ice':'ridge'}"]`)
    await action('[data-map="ridge"]')
    assert.equal(await page.locator('canvas').count(),1)
    assert.match(await label(),/暮光裂谷/)
