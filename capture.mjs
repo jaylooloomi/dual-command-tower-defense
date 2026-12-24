@@ -23,9 +23,9 @@ const log=(...args)=>console.log(`[${((Date.now()-t0)/1000).toFixed(1)}s]`,...ar
 const RIDGE_TYPES=['gun','blast','slow']
 // The fixed plays. Each lists the build order (tower type and pad slot); the same order replays identically.
 const shots=[
- {name:'armor-wave3',ridge:false,wave:3,types:['gun','blast','slow'],slots:[0,1,2],route:'auto',viewport:[1440,900],score:armorScore},
- {name:'icebreaker-ice',ridge:false,wave:5,types:['gun','blast','slow'],slots:[0,1,2],route:'auto',viewport:[1440,900],score:bossScore},
- {name:'icebreaker-ridge',ridge:true,wave:5,types:RIDGE_TYPES,slots:[2,1,0],route:'auto',viewport:[1440,900],score:bossScore},
+ {name:'armor-wave3',ridge:false,wave:3,types:['gun','blast','slow'],slots:[0,1,2],route:'auto',viewport:[1440,900],zoom:70,score:armorScore},
+ {name:'icebreaker-ice',ridge:false,wave:5,types:['gun','blast','slow'],slots:[0,1,2],route:'auto',viewport:[1440,900],zoom:60,score:bossScore},
+ {name:'icebreaker-ridge',ridge:true,wave:5,types:RIDGE_TYPES,slots:[2,1,0],route:'auto',viewport:[1440,900],zoom:60,score:bossScore},
  {name:'icebreaker-390',ridge:false,wave:5,types:['gun','blast','slow'],slots:[0,1,2],route:'auto',viewport:[390,844],score:bossScore,sameAs:'icebreaker-ice'},
 ]
 
@@ -158,13 +158,18 @@ async function shoot(browser,shot,pick){
  for(const state of play(shot)){
   if(index>=first&&index<=pick.index){
    const json=JSON.stringify(state)
-   await stage(index===first?'first frame':'frame '+(index-first),60000,feed(json,50))
+   if(index===first){
+    // The first state may switch the map; the zoom then goes to whichever canvas is on screen.
+    await stage('first state',60000,feed(json,0))
+    if(shot.zoom)await stage('zoom',10000,page.evaluate(zoom=>{for(const c of document.querySelectorAll('canvas'))c.dispatchEvent(new WheelEvent('wheel',{deltaY:-(92-zoom)/0.045,cancelable:true}))},shot.zoom))
+    await stage('first frame',60000,page.evaluate(()=>window.__step(50)))
+   }else await stage('frame '+(index-first),60000,feed(json,50))
   }
   index++
   if(index>pick.index)break
  }
  await stage('settle',10000,page.evaluate(()=>new Promise(r=>setTimeout(r,200))))
- const file=`${out}/${shot.name}-${width}.png`
+ const file=`${out}/${shot.name}.png`
  await stage('screenshot',60000,page.screenshot({path:file}))
  assert.deepEqual(errors,[],'page errors')
  await context.close()
