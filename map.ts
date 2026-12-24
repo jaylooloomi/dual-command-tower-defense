@@ -290,11 +290,9 @@ export function mount(
   canvas.addEventListener('wheel', onWheel, { passive: false })
 
   // --- RESPONSIVE RESIZE OBSERVER ---
-  let viewportHeight = initH
   function handleResize() {
     const w = Math.max(el.clientWidth || 1000, 280)
     const h = Math.max(el.clientHeight || Math.round(w * 0.64), 180)
-    viewportHeight = h
     camera.aspect = w / h
     camera.updateProjectionMatrix()
     renderer.setSize(w, h, false)
@@ -439,7 +437,7 @@ export function mount(
       lowerReleased,
       manual: !!s.manual,
     })
-    enemies.update(elapsed, dt, camera, viewportHeight)
+    enemies.update(elapsed, dt, camera, canvas.clientHeight || initH)
     towers.update(elapsed, dt)
     vfx.update(elapsed, dt)
 

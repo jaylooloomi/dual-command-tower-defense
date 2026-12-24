@@ -311,7 +311,7 @@ export function createEnemiesSystem(textures: ProceduralTextures, map: SceneMap)
     const frostOwn = isBoss ? frostMat.clone() : undefined
     if (frostOwn) {
       // The boss shell is nearly clear and does not glow, so the armour under it stays visible
-      frostOwn.opacity = 0.16
+      frostOwn.opacity = 0.35
       frostOwn.depthWrite = false
       ;(frostOwn as THREE.MeshPhysicalMaterial).emissiveIntensity = 0.35
     }
@@ -335,7 +335,7 @@ export function createEnemiesSystem(textures: ProceduralTextures, map: SceneMap)
 
     // Crisp billboarded tactical health bar above unit. The boss uses a screen-sized label instead.
     // Transparent, so the renderOrder of the bar fill is respected and the dark bar behind does not cover it
-    const hpFillMat = new THREE.MeshBasicMaterial({ color: '#ff524d', depthTest: false, transparent: true })
+    const hpFillMat = new THREE.MeshBasicMaterial({ color: '#ff524d', depthTest: false, transparent: isBoss })
     let label: THREE.Group | undefined
     let bossName: THREE.Mesh | undefined
     let nameMat: THREE.MeshBasicMaterial | undefined
@@ -502,7 +502,7 @@ export function createEnemiesSystem(textures: ProceduralTextures, map: SceneMap)
           // The boss flash is kept to 30% so its shape stays visible when hit
           const flash = ent.isBoss ? 0.3 : 1
           ent.hullMat.emissive.setRGB(ent.hitFlash * 1.6 * flash, ent.hitFlash * 1.2 * flash, ent.hitFlash * 0.9 * flash)
-          ent.hullMat.emissiveIntensity = 1.4 * flash
+          ent.hullMat.emissiveIntensity = 1.4
         } else if (ent.slowed) {
           ent.hullMat.emissive.set('#2278b8')
           // The boss keeps its body readable under the frost: a quarter of the usual glow
@@ -518,7 +518,7 @@ export function createEnemiesSystem(textures: ProceduralTextures, map: SceneMap)
           ent.bossName.scale.setScalar(small ? 12 / 14 : 1)
           ent.bossName.position.y = small ? 16 : BOSS_NAME_CENTER_PX
           ent.hpBarBg.scale.set(small ? 46 / 72 : 1, small ? 5 / 7 : 1, 1)
-          const distance = ent.root.getWorldPosition(tmpWorld).distanceTo(camera.position)
+          const distance = -camera.worldToLocal(ent.label.getWorldPosition(tmpWorld)).z
           ent.label.scale.setScalar(distance * pxFactor)
           ent.label.quaternion.copy(camera.quaternion)
         } else {
