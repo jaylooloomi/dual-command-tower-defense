@@ -134,7 +134,7 @@ async function run(mobile){
   if(!slow){await page.waitForTimeout(1500);return}
   const before=await page.evaluate(()=>window.framesRun)
   await page.evaluate(n=>{window.fastFrames=n},n)
-  await page.waitForFunction(([b,n])=>window.framesRun>=b+n,[before,n],{timeout:T(120000)})
+  await page.waitForFunction(([b,n])=>window.framesRun>=b+n,[before,n],{timeout:T(120000),polling:100})
  }
  try{
   await page.goto(base,{timeout:30000})
@@ -148,13 +148,14 @@ async function run(mobile){
   log('autonomous plan',{plan:s.plan})
   if(!mobile){
    // Before the first tower is placed the first batch cannot release, so the scene is still and safe to shoot.
+   // Camera moves 32.5% of the remaining distance per frame (dt capped at 0.05, rate 6.5): 16 frames leave ~0.2% of it.
    for(const cam of ['tactical','top','cinematic']){
     await page.click(`[data-cam="${cam}"]`)
-    await drawFrames(8)
+    await drawFrames(16)
     await screenshot('cam-'+cam)
    }
    await page.click('[data-cam="tactical"]')
-   await drawFrames(8)
+   await drawFrames(16)
   }
   await wait(()=>s.tick>=110)
   assert(!s.last)
