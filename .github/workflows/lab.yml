@@ -1,0 +1,41 @@
+# Temporary: compares ways to run the browser test on machines without a graphics card. Never merged.
+name: lab
+on:
+  push:
+    branches: [ci-lab]
+permissions:
+  contents: read
+jobs:
+  lab:
+    name: ${{ matrix.os }} ${{ matrix.setup.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        setup:
+          - {name: page-on-cpu, args: '--use-angle=swiftshader-webgl --enable-unsafe-swiftshader', gap: 0, speed: 1, still: ''}
+          - {name: page-on-cpu+gap1500, args: '--use-angle=swiftshader-webgl --enable-unsafe-swiftshader', gap: 1500, speed: 1, still: ''}
+          - {name: page-on-cpu+gap1500+x3, args: '--use-angle=swiftshader-webgl --enable-unsafe-swiftshader', gap: 1500, speed: 3, still: ''}
+          - {name: disable-gpu+gap1500, args: '--disable-gpu --enable-unsafe-swiftshader', gap: 1500, speed: 1, still: ''}
+          - {name: as-pushed+still, args: '--use-angle=swiftshader --enable-unsafe-swiftshader', gap: 1500, speed: 1, still: '1'}
+          - {name: page-on-cpu+gap1500+still+x3, args: '--use-angle=swiftshader-webgl --enable-unsafe-swiftshader', gap: 1500, speed: 3, still: '1'}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 24, cache: npm}
+      - run: npm ci
+      - if: runner.os == 'Linux'
+        run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+        env:
+          LAB_ARGS: ${{ matrix.setup.args }}
+          LAB_GAP: ${{ matrix.setup.gap }}
+          LAB_SPEED: ${{ matrix.setup.speed }}
+          LAB_STILL: ${{ matrix.setup.still }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lab-${{ matrix.os }}-${{ matrix.setup.name }}
+          path: test-results/

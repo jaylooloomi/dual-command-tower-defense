@@ -6,7 +6,8 @@ const base=process.env.GAME_URL||'http://127.0.0.1:5189'
 const evidence=process.env.OUTPUT_DIR||'test-results'
 mkdirSync(evidence,{recursive:true})
 // GitHub runners have no GPU; CI (CI=true) gets software WebGL. Local runs keep the default GPU path.
-const args=process.env.CI?['--use-angle=swiftshader','--enable-unsafe-swiftshader']:[]
+const args=(process.env.LAB_ARGS||'').split(' ').filter(Boolean)
+console.log('LAB args',args.join(' '),'gap',process.env.LAB_GAP,'speed',process.env.LAB_SPEED,'still',process.env.LAB_STILL)
 // CI runners are much slower, so waits are longer there.
 const slow=!!process.env.CI
 const T=ms=>slow?ms*3:ms
@@ -19,10 +20,11 @@ async function run(mobile){
  const page=await browser.newPage({viewport,isMobile:mobile,hasTouch:mobile})
  await page.route(/^https:\/\/fonts\.(googleapis|gstatic)\.com\//,r=>r.abort())
  // Without a GPU, drawing takes all the CPU and the game server starves, so CI draws a frame every 1.5 s.
- if(slow)await page.addInitScript(gap=>{
+ if(+process.env.LAB_GAP)await page.addInitScript(gap=>{
   const draw=window.requestAnimationFrame.bind(window)
   window.requestAnimationFrame=fn=>setTimeout(()=>draw(fn),gap)
- },1500)
+ },+process.env.LAB_GAP)
+ await page.addInitScript(()=>{const raf=window.requestAnimationFrame.bind(window);window.labFrames=0;window.requestAnimationFrame=fn=>raf(t=>{window.labFrames++;fn(t)})})
  page.setDefaultTimeout(slow?30000:6000)
  let s,connections=0
  const observed=new Set()
@@ -86,13 +88,19 @@ async function run(mobile){
   log('build',{slot:i,type})
  }
  const screenshot=async id=>page.screenshot({path:evidence+'/'+name+'-'+id+'.png'})
+ const cdp=await browser.newBrowserCDPSession(),cpu=async()=>(await cdp.send('SystemInfo.getProcessInfo')).processInfo
+ let c0,t0,tick0
+ const lab=async()=>{if(!c0)return;const c1=await cpu(),sec=(Date.now()-t0)/1000,use={};for(const p of c1){const q=c0.find(x=>x.id===p.id);use[p.type]=+((use[p.type]||0)+(p.cpuTime-(q?.cpuTime||0))/sec).toFixed(2)}
+  console.log('LAB',name,JSON.stringify({seconds:Math.round(sec),ticksPerSecond:+((s.tick-tick0)/sec).toFixed(1),framesPerSecond:+(await page.evaluate(()=>window.labFrames).catch(()=>NaN)/sec).toFixed(2),coresUsed:use}))}
  try{
   await page.goto(base,{timeout:30000})
+  if(process.env.LAB_STILL)await page.addStyleTag({content:'*,*::before,*::after{animation:none!important;transition:none!important;backdrop-filter:none!important}'})
   await wait(()=>s?.phase==='ready',T(15000))
   await page.locator('canvas').waitFor()
   await page.waitForTimeout(450)
   await action('#start')
   await wait(()=>s.phase==='playing')
+  c0=await cpu();t0=Date.now();tick0=s.tick
   assert.equal(s.plan.lane,'lower')
   log('autonomous plan',{plan:s.plan})
   await wait(()=>s.tick>=110)
@@ -157,6 +165,7 @@ async function run(mobile){
    }
    await wait(()=>s.phase!=='playing',180000)
    await screenshot('end')
+   await lab();c0=null
    log('settlement',{phase:s.phase,hp:s.hp,kills:s.kills,seconds:s.tick/20})
    assert.equal(s.phase,'won')
    assert.equal(observed.size,5)
@@ -165,9 +174,10 @@ async function run(mobile){
    await wait(()=>prior!==s.roomId&&s.phase==='playing'&&s.wave===1&&!s.towers.length)
    log('replay')
   }
+  await lab()
   const samples=await page.evaluate(()=>window.samples)
   log('send to resource display mutation + animation frame (ms)',{samples,p95:[...samples].sort((a,b)=>a-b)[Math.ceil(samples.length*.95)-1]})
- }catch(e){await screenshot('failure').catch(()=>{});throw e}
+ }catch(e){await lab().catch(()=>{});c0=null;await screenshot('failure').catch(()=>{});throw e}
  finally{await page.close()}
 }
 try{
