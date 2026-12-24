@@ -1,4 +1,5 @@
-import { pads, routes, position } from '../../geometry'
+import { pads, along } from '../../geometry'
+import type { Lane, SceneMap } from './maps'
 
 export const MAP_W = 1000
 export const MAP_H = 640
@@ -22,16 +23,16 @@ export function toWorld(x: number, y: number, elevation = 0): [number, number, n
   return [toWorldX(x), elevation, toWorldZ(y)]
 }
 
-export function lanePositionWorld(lane: 'upper' | 'lower', p: number, elevation = ROAD_Y): [number, number, number] {
-  const pt = position(lane, Math.max(0, Math.min(1, p)))
+export function lanePositionWorld(map: SceneMap, lane: Lane, p: number, elevation = ROAD_Y): [number, number, number] {
+  const pt = along(map.routes[lane], Math.max(0, Math.min(1, p)))
   return [toWorldX(pt.x), elevation, toWorldZ(pt.y)]
 }
 
-export function laneHeading(lane: 'upper' | 'lower', p: number): number {
+export function laneHeading(map: SceneMap, lane: Lane, p: number): number {
   const p0 = Math.max(0, Math.min(0.995, p))
   const p1 = Math.min(1, p0 + 0.006)
-  const a = position(lane, p0)
-  const b = position(lane, p1)
+  const a = along(map.routes[lane], p0)
+  const b = along(map.routes[lane], p1)
   return Math.atan2(b.y - a.y, b.x - a.x)
 }
 
@@ -59,4 +60,4 @@ export const HANGAR_DEFS = [
   { x: toWorldX(42), z: toWorldZ(494), rot: -Math.PI / 4, scale: 0.92 },
 ]
 
-export { pads, routes }
+export { pads }

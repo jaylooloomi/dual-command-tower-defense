@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import type { ScenePalette } from './maps'
 
 export interface ProceduralTextures {
   metalAlbedo: THREE.CanvasTexture
@@ -307,41 +308,31 @@ export function createProceduralTextures(): ProceduralTextures {
  * Generates a high-dynamic-range procedural Arctic Twilight + Aurora Environment Map
  * via PMREMGenerator so metallic surfaces catch crisp polar sky and amber horizon reflections.
  */
-export function createArcticEnvironment(renderer: THREE.WebGLRenderer): THREE.Texture {
+export function createArcticEnvironment(renderer: THREE.WebGLRenderer, palette: ScenePalette): THREE.WebGLRenderTarget {
   const pmrem = new THREE.PMREMGenerator(renderer)
   pmrem.compileEquirectangularShader()
 
   const [can, ctx] = makeCanvas(512, 256)
   const sky = ctx.createLinearGradient(0, 0, 0, 256)
-  sky.addColorStop(0.0, '#041220')
-  sky.addColorStop(0.28, '#0c2c44')
-  sky.addColorStop(0.46, '#26617d')
-  sky.addColorStop(0.52, '#629ab2')
-  sky.addColorStop(0.56, '#1a2f40')
-  sky.addColorStop(1.0, '#06111a')
+  for (const [offset, color] of palette.envSky) sky.addColorStop(offset, color)
   ctx.fillStyle = sky
   ctx.fillRect(0, 0, 512, 256)
 
   // Cold cyan aurora band in upper sky
   const aurora = ctx.createRadialGradient(180, 62, 10, 180, 62, 160)
-  aurora.addColorStop(0, 'rgba(110, 255, 225, 0.85)')
-  aurora.addColorStop(0.5, 'rgba(60, 210, 240, 0.3)')
-  aurora.addColorStop(1, 'rgba(0, 0, 0, 0)')
+  for (const [offset, color] of palette.envAurora) aurora.addColorStop(offset, color)
   ctx.fillStyle = aurora
   ctx.fillRect(0, 0, 512, 140)
 
   // Low polar sun / warm industrial horizon bounce
   const sun = ctx.createRadialGradient(110, 118, 4, 110, 118, 75)
-  sun.addColorStop(0, 'rgba(255, 240, 210, 1)')
-  sun.addColorStop(0.35, 'rgba(255, 195, 130, 0.5)')
-  sun.addColorStop(1, 'rgba(0, 0, 0, 0)')
+  for (const [offset, color] of palette.envSun) sun.addColorStop(offset, color)
   ctx.fillStyle = sun
   ctx.fillRect(0, 60, 240, 120)
 
   // Rim bounce light on opposite horizon
   const rim = ctx.createRadialGradient(410, 122, 6, 410, 122, 95)
-  rim.addColorStop(0, 'rgba(175, 235, 255, 0.85)')
-  rim.addColorStop(1, 'rgba(0, 0, 0, 0)')
+  for (const [offset, color] of palette.envRim) rim.addColorStop(offset, color)
   ctx.fillStyle = rim
   ctx.fillRect(280, 60, 232, 140)
 
@@ -351,7 +342,7 @@ export function createArcticEnvironment(renderer: THREE.WebGLRenderer): THREE.Te
   const rt = pmrem.fromEquirectangular(envTex)
   envTex.dispose()
   pmrem.dispose()
-  return rt.texture
+  return rt
 }
 
 export function createTextSprite(
