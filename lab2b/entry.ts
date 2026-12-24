@@ -31,7 +31,7 @@ const base: any = { phase: 'playing', wave: 3, tick: 700, hp: 17, money: 200, pl
     st.update(base, null, 'gun')
     if (/^(tactical|top|cinematic)$/.test(name)) { st.setCameraPreset(name as any); run(140); return shot() }
     run(80)
-    const look: Record<string, number[]> = { 'pad5-south': [-17.2, 15, 8, -17.2, 2, -12.5], 'pad5-side': [-34, 11, -6, -17.2, 2, -13], 'pad7': [12.4, 15, 10, 12.4, 2, -9] }
+    const look: Record<string, number[]> = { 'pad5-south': [-17.2, 15, 8, -17.2, 2, -12.5], 'pad5-side': [-34, 11, -6, -17.2, 2, -13], 'pad7': [12.4, 15, 10, 12.4, 2, -9], 'corner': [-19, 22, 34, -16, 2, 17], 'corner2': [18, 20, 34, 17, 2, 16] }
     const v = look[name]
     camera.position.set(v[0], v[1], v[2]); camera.lookAt(v[3], v[4], v[5]); camera.updateMatrixWorld()
     render.call(composer)

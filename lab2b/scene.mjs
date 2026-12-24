@@ -16,7 +16,7 @@ await page.addScriptTag({content:js})
 if(variant)await page.evaluate(v=>{window.__variant=v},JSON.parse(fs.readFileSync('lab2b/variants.json','utf8'))[variant])
 console.log('mount ms',await page.evaluate(m=>setup(m),map))
 const tag=map+(variant?'-'+variant:'')
-for(const name of variant?['tactical','cinematic']:['tactical','top','cinematic','pad5-south','pad5-side','pad7','ready']){
+for(const name of variant?['tactical','cinematic']:['tactical','top','cinematic','pad5-south','corner','corner2','ready']){
   const t=Date.now(),url=await page.evaluate(n=>pic(n),name)
   fs.writeFileSync(`out/${tag}-${name}.png`,Buffer.from(url.split(',')[1],'base64'))
   console.log(name,Date.now()-t,'ms')
