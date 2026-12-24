@@ -1,9 +1,11 @@
 import {createServer} from 'node:http'
 import {readFile} from 'node:fs/promises'
 import {WebSocketServer} from 'ws'
+import {advanceSession} from './session.ts'
 import {Room} from './room.ts'
-const Router=process.env.RULES_ONLY ? class {constructor(room:Room){} update(){} close(){}} : (await import('./router.ts')).Router
+const ai=process.env.GAME_AGENT==='Codex'&&!process.env.RULES_ONLY ? await import('./router.ts') : null
 import {randomUUID} from 'node:crypto'
+const speed=Number(process.env.TEST_SPEED||1)
 const port=Number(process.env.PORT||5186)
 const allowedHosts=new Set(['127.0.0.1:'+port,'localhost:'+port])
 const allowedOrigins=new Set(['http://127.0.0.1:'+port,'http://localhost:'+port])
@@ -21,7 +23,7 @@ const mimeTypes:Record<string,string>={
 const wss=new WebSocketServer({noServer:true,maxPayload:2048})
 const rooms=new Map()
 function create(){
- const room=new Room(),router=new Router(room)
+ const room=new Room(ai?600:undefined),router=ai?new ai.Router(room,undefined,ai.adapters.Codex!):undefined
  return {room,router,queue:[] as any[],until:Date.now()+60000,ws:null as any}
 }
 const http=createServer((req,res)=>{
@@ -38,6 +40,16 @@ http.on('upgrade',(req,socket,head)=>{
  wss.handleUpgrade(req,socket,head,ws=>{
  let session:any
  const timer=setTimeout(()=>{if(!session)ws.close()},3000)
+ function detach(){
+   clearTimeout(timer)
+   if(session?.ws===ws){
+     session.ws=null
+     session.queue.length=0
+     session.router?.suspend()
+   }
+ }
+ ws.on('error',()=>{detach();ws.terminate()})
+ ws.on('close',detach)
  ws.on('message',data=>{
  try{
  const msg=JSON.parse(data.toString())
@@ -45,8 +57,11 @@ http.on('upgrade',(req,socket,head)=>{
  clearTimeout(timer)
  let key=msg.resume
  if(!rooms.has(key)){if(rooms.size>=16)return ws.close();key=randomUUID();rooms.set(key,create())}
- session=rooms.get(key);session.ws?.close();session.ws=ws
- ws.send(JSON.stringify({key}));return
+ session=rooms.get(key)
+ const previous=session.ws
+ session.ws=ws
+ previous?.close(4001,'Seat transferred')
+ ws.send(JSON.stringify({key,speed}));return
  }
  if(session.ws===ws&&session.queue.length<10&&msg?.type)session.queue.push(msg)
  }catch{ws.close()}
@@ -55,12 +70,7 @@ http.on('upgrade',(req,socket,head)=>{
 })
 setInterval(()=>{
  for(const [key,r] of rooms){
- const live=r.ws?.readyState===1
- if(live)r.until=Date.now()+60000
- if(Date.now()>r.until){r.router.close();rooms.delete(key);continue}
- for(const m of r.queue.splice(0).sort((a:any,b:any)=>Number(b.type==='takeover')-Number(a.type==='takeover')))r.room.command('human',m)
- r.room.tick();r.router.update()
- if(live&&r.ws.bufferedAmount<64000)r.ws.send(JSON.stringify(r.room.s))
+ if(!advanceSession(r,Date.now()))rooms.delete(key)
  }
-},50/Number(process.env.TEST_SPEED||1))
+},50/speed)
 http.listen(port,'127.0.0.1',()=>console.log('http://127.0.0.1:'+port))
