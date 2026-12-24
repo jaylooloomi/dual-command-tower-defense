@@ -331,7 +331,15 @@ async function run(mobile){
    }
    const shot3=await wave3Shot
    if(shot3 instanceof Error)throw shot3
-   // The icebreaker is the last enemy of wave 5 and is on the field for about 14 to 20 s, so shoot it right away.
+   // Focus check goes first: wave 5 lasts much longer than the icebreaker, and in CI the icebreaker can die within seconds.
+   // Focus-armor button sits in the manual panel, so take over first, press it, then hand the gate back.
+   await wait(()=>s.wave===5,T(240000))
+   await clickUntil('takeover for focus',()=>action('#take'),()=>action('#take'),()=>s.manual)
+   await clickUntil('focus armor',()=>action('#priority'),()=>action('#priority'),()=>s.priority==='strong'&&s.events.some(e=>e.text.includes('優先重甲')))
+   log('focus armor',{priority:s.priority,event:'優先重甲'})
+   await clickUntil('return gate',()=>action('#take'),()=>action('#take'),()=>!s.manual)
+   log('focus armor returned gate',{manual:s.manual})
+   // The icebreaker is the last enemy of wave 5 and is on the field for about 14 to 20 s, so shoot it as soon as it appears.
    await wait(()=>s.wave===5&&s.enemies.some(e=>e.boss),T(240000))
    await drawFrames(4)
    await screenshot('wave5')
@@ -340,12 +348,6 @@ async function run(mobile){
    await drawFrames(4)
    await screenshot('wave5-390')
    await page.setViewportSize(viewport)
-   // Focus-armor button sits in the manual panel, so take over first, press it, then hand the gate back.
-   await clickUntil('takeover for focus',()=>action('#take'),()=>action('#take'),()=>s.manual)
-   await clickUntil('focus armor',()=>action('#priority'),()=>action('#priority'),()=>s.priority==='strong'&&s.events.some(e=>e.text.includes('優先重甲')))
-   log('focus armor',{priority:s.priority,event:'優先重甲'})
-   await clickUntil('return gate',()=>action('#take'),()=>action('#take'),()=>!s.manual)
-   log('focus armor returned gate',{manual:s.manual})
    await wait(()=>s.phase!=='playing',180000)
    await screenshot('end')
    log('settlement',{phase:s.phase,hp:s.hp,kills:s.kills,seconds:s.tick/20})
