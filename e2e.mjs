@@ -86,6 +86,7 @@ function helpers(ctx){
   log('build',{slot:i,type})
  }
  const screenshot=async id=>page().screenshot({path:evidence+'/'+name+'-'+id+'.png'})
+ // Camera moves 32.5% of the remaining distance per frame (dt capped at 0.05, rate 6.5): 16 frames leave ~0.2% of it.
  // Draw n frames at full speed so the camera or scene settles. Without a GPU this is CPU-heavy, so use it only where there is no time pressure.
  const drawFrames=async n=>{
   if(!slow){await page().waitForTimeout(1500);return}
