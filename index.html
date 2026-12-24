@@ -69,6 +69,7 @@
             <button type="button" class="tool-btn active" id="sfx-toggle" title="音效開關 (M)">音效 開</button>
             <input type="range" id="volume" class="volume-slider" min="0" max="100" step="1" value="100" aria-label="音效音量，0 到 100" title="音效音量 0–100">
             <button type="button" class="tool-btn active" id="bloom-toggle" title="HDR 光暈特效">光暈</button>
+            <button type="button" class="tool-btn active" id="motion-toggle" title="動態效果（雪、鏡頭晃動、旋轉）；系統設定減少動態時預設關">動態 開</button>
           </div>
         </div>
 
@@ -94,6 +95,7 @@
               <div class="briefing-pills">
                 <span><strong>Q / W / E</strong> 切換砲塔</span>
                 <span><strong>1–8</strong> 快捷部署</span>
+                <span><strong>Shift＋1–8</strong> 看射程</span>
                 <span><strong>右鍵拖曳</strong> 旋轉 3D 戰場</span>
               </div>
               <button type="button" class="primary briefing-cta" id="briefing-start">▶ 啟動防衛協定</button>
@@ -132,7 +134,7 @@
           </div>
 
           <div class="stage-controls-hint" aria-hidden="true">
-            右鍵旋轉 · 滾輪縮放 · 1–8 建造 · Q/W/E 選塔
+            右鍵旋轉 · 滾輪縮放 · 1–8 建造 · Shift＋1–8 看射程 · Q/W/E 選塔
           </div>
         </div>
 
@@ -208,6 +210,10 @@
         <div id="log"></div>
       </aside>
     </section>
+    <div id="playtest" class="playtest-bar" hidden>
+      <p id="playtest-status" hidden></p>
+      <button type="button" id="playtest-export" disabled>匯出本機測試紀錄</button>
+    </div>
   </main>
   <script type="module" src="/main.ts"></script>
 </body>

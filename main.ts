@@ -2,6 +2,8 @@ import { mount, type CameraPreset, type StationController } from './map'
 import { stationCopy, stationMaps, type StationId } from './src/scene/maps'
 import type { TowerType } from './src/scene/towers'
 import { audio } from './src/audio'
+import { planProgressPercent } from './src/plan-progress'
+import { recorder } from './playtest'
 
 const $ = (id: string) => document.getElementById(id) as any
 const set = (id: string, t: any) => {
@@ -16,6 +18,13 @@ let type: TowerType = 'gun'
 let skip = false
 let voice = false
 let bloom = true
+// Reduced motion: camera drift and shake, snow and ambient animation off. Starts from localStorage.motion or the OS setting.
+let motionLow = false
+// Glow state from before reduced motion switched it off, restored when motion comes back.
+let bloomBeforeCalm = true
+// Shift+digit range preview: a pad to show the tower's range for, without building. Null when off.
+let preview: number | null = null
+let playSpeed = 1
 let previous = ''
 let key = ''
 let lastWaveBanner = 0
@@ -23,8 +32,6 @@ let lastDangerTick = -999
 let bannerTimer: number | undefined
 let waveStartTotal = 16
 let handedOver = false
-let windowStart = 0
-let windowEnd = 0
 // Which map is on screen. Before the start the player picks it (remembered per tab); after that the server's flag decides.
 let mapId: StationId = sessionStorage.getItem('station-map') === 'ridge' ? 'ridge' : 'ice'
 let station: StationController
@@ -100,6 +107,7 @@ function send(cmdType: string, data = {}) {
 }
 
 function pad(id: number) {
+  preview = null
   if (s?.phase !== 'playing') return
   if (s.towers.some((t: any) => t.slot === id)) {
     selected = selected === id ? null : id
@@ -143,10 +151,12 @@ function syncMapPicker() {
 // Tear the old scene down completely before the new one is built, so the WebGL context and textures are released.
 function mountStation(id: StationId) {
   station?.dispose()
+  preview = null
   mapId = id
   station = mount($('map'), stationMaps[id], pad, undefined, stationCopy[id].canvasLabel)
   if (cameraPreset !== 'tactical') station.setCameraPreset(cameraPreset)
   if (!bloom) station.setBloom(false)
+  station.setMotion(motionLow)
   applyCopy(id)
   syncMapPicker()
   // The comms log shows the previous map's intro until the next redraw; force one.
@@ -168,13 +178,37 @@ function applyCamPreset(preset: CameraPreset) {
   })
 }
 
+// Shift+digit shows the range of the picked tower type on that pad (or the tower already there). Nothing is built or paid.
+// Only during a match: before the start or after it ends there is nothing to build, so the key does nothing.
+function previewPad(id: number) {
+  if (s?.phase !== 'playing') return
+  selected = null
+  preview = id
+  draw()
+}
+
+const rangeHint = (slot: number) => {
+  const tower = s?.towers?.find((v: any) => v.slot === slot)
+  const spec = WEAPON_SPECS[tower ? (tower.type as TowerType) : type]
+  const head = `塔位 ${slot + 1}　${spec.name}${tower ? ' Lv.' + tower.level : ''}　射程 ${spec.range}`
+  return tower ? `${head}　Esc 取消` : `${head}　按 ${slot + 1} 建造，Esc 取消`
+}
+
 window.addEventListener('keydown', (e) => {
   // Focused form fields (including the volume slider) keep their keys, except M on the slider
   const onVolumeSlider = e.target === $('volume') && e.key.toLowerCase() === 'm'
   const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement
   if ((typing && !onVolumeSlider) || e.repeat) return
-  if (/^[1-8]$/.test(e.key)) {
-    pad(+e.key - 1)
+  // Ctrl, Alt, Win and IME composition keep their own meaning, so no game shortcut fires
+  if (e.ctrlKey || e.altKey || e.metaKey || e.isComposing) return
+  // Top-row digits are read by physical key (e.code), so Shift+1 still reads as 1. Numpad digits need e.key to be
+  // 1–8 too: with NumLock off, or with Shift held, the browser reports navigation keys and nothing should happen.
+  const top = /^Digit([1-8])$/.exec(e.code)
+  const numpad = /^Numpad[1-8]$/.test(e.code) && /^[1-8]$/.test(e.key)
+  if (top || numpad) {
+    const slot = top ? +top[1] - 1 : +e.key - 1
+    if (e.shiftKey) previewPad(slot)
+    else pad(slot)
     return
   }
   const k = e.key.toLowerCase()
@@ -205,7 +239,8 @@ window.addEventListener('keydown', (e) => {
     applyCamPreset(camOrder[(camIdx + 1) % camOrder.length])
   } else if (k === 'm') {
     toggleSfx()
-  } else if (k === 'escape' && selected !== null) {
+  } else if (k === 'escape' && (preview !== null || selected !== null)) {
+    preview = null
     selected = null
     draw()
   }
@@ -221,16 +256,13 @@ function computeGrade(hp: number, won: boolean): string {
 
 function draw(remote = false) {
   if (!s) return
+  // The preview lives only while a match is running (the start and the end screens never show it).
+  if (s.phase !== 'playing') preview = null
   // The server's flag decides the map once a match has started; before that the player's pick stands.
   const want: StationId = s.phase === 'ready' ? mapId : s.ridge ? 'ridge' : 'ice'
   if (want !== mapId) mountStation(want)
-  // The gate window starts when the server sets a new deadline; takeover keeps it, so the bar never jumps back.
-  if (s.deadlineTick !== windowEnd) {
-    windowEnd = s.deadlineTick
-    windowStart = s.tick
-  }
   skip = !s.guided
-  station.update({ ...s, skip }, selected, type)
+  station.update({ ...s, skip }, selected, type, preview)
 
   const ready = s.phase === 'ready'
   const live = s.phase === 'playing'
@@ -309,7 +341,9 @@ function draw(remote = false) {
   // Guide bar hint
   set(
     'hint',
-    ready
+    preview !== null
+      ? rangeHint(preview)
+      : ready
       ? '守住核心，撐過五波攻勢。點擊「開始防守」啟動 3D 戰術場域。'
       : !live
       ? (s.phase === 'won' ? '防守成功' : '核心失守') + ' · 擊破 ' + s.kills + ' 隻'
@@ -323,7 +357,7 @@ function draw(remote = false) {
         : '下一批試「少放」或「走上路」。'
       : [
           '',
-          '點 ＋ 建造，點塔升級（快捷鍵 1–8 / Q W E）',
+          '點 ＋ 建造，點塔升級（快捷鍵 1–8 / Q W E，Shift＋1–8 看射程）',
           stationCopy[mapId].upperHint,
           '重甲出現！喊「少放」分散火力壓力',
           '選路「調電」強化該路所有塔 +30% 傷害',
@@ -354,13 +388,12 @@ function draw(remote = false) {
   const planBar = $('plan-bar') as HTMLElement | null
   if (planBar) {
     if (live && p && !(s.guided && !s.towers.length && !l)) {
-      const remTicks = Math.max(0, p.executeAtTick - s.tick)
-      const windowTicks = l ? 180 : 100
-      const pct = Math.max(0, Math.min(100, (1 - remTicks / windowTicks) * 100))
+      // Measured from the tick the server opened the gate, so 600-tick Codex openings and early releases fill correctly.
+      const pct = planProgressPercent({ tick: s.tick, windowStart: s.openedTick, executeAtTick: p.executeAtTick })
       planBar.style.width = pct + '%'
     } else if (live && s.manual && s.remaining) {
-      const span = Math.max(1, windowEnd - windowStart)
-      planBar.style.width = Math.max(0, Math.min(100, ((s.tick - windowStart) / span) * 100)) + '%'
+      const pct = planProgressPercent({ tick: s.tick, windowStart: s.openedTick, executeAtTick: s.deadlineTick })
+      planBar.style.width = pct + '%'
     } else {
       planBar.style.width = '0%'
     }
@@ -480,6 +513,7 @@ function draw(remote = false) {
 // Wire primary actions & overlay CTAs
 const triggerStart = () => {
   selected = null
+  preview = null
   type = 'gun'
   audio.unlock()
   audio.playUiTick()
@@ -487,6 +521,7 @@ const triggerStart = () => {
 }
 const triggerReplay = () => {
   selected = null
+  preview = null
   type = 'gun'
   audio.unlock()
   audio.playUiTick()
@@ -519,6 +554,7 @@ $('debrief-switch').onclick = () => {
 $('skip').onclick = () => send('skip')
 $('retry').onclick = () => {
   selected = null
+  preview = null
   type = 'gun'
   send('retry')
 }
@@ -597,9 +633,44 @@ $('bloom-toggle').onclick = () => {
   $('bloom-toggle').classList.toggle('active', bloom)
 }
 
+// Motion: the button and the stored choice (localStorage.motion = 'full' | 'low') match the 2D version.
+// Without a stored choice, the OS "reduce motion" setting decides and follows changes to it.
+const reduceMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
+function applyMotion(low: boolean) {
+  if (low !== motionLow) {
+    // Reduced motion starts with the glow off; switching motion back on restores what the player had.
+    if (low) {
+      bloomBeforeCalm = bloom
+      bloom = false
+    } else bloom = bloomBeforeCalm
+  }
+  motionLow = low
+  document.documentElement.classList.toggle('calm', low)
+  set('motion-toggle', low ? '動態 關' : '動態 開')
+  $('motion-toggle').classList.toggle('active', !low)
+  station.setBloom(bloom)
+  $('bloom-toggle').classList.toggle('active', bloom)
+  station.setMotion(low)
+}
+$('motion-toggle').onclick = () => {
+  const low = !motionLow
+  localStorage.motion = low ? 'low' : 'full'
+  audio.unlock()
+  audio.playUiTick()
+  applyMotion(low)
+}
+reduceMotionQuery.addEventListener('change', (e) => {
+  if (!localStorage.motion) applyMotion(e.matches)
+})
+applyMotion(localStorage.motion ? localStorage.motion === 'low' : reduceMotionQuery.matches)
+
+// ?playtest: keep a local, in-memory timing log for this tab. Off by default: nothing is recorded or shown.
+const playtestRecord = new URLSearchParams(location.search).has('playtest') ? recorder() : null
+
 // Another tab took this match (server closes with 4001). Stop reconnecting, stop voice, and leave the match to that tab.
 function handOver() {
   handedOver = true
+  playtestRecord?.(null, playSpeed)
   sessionStorage.removeItem('seat')
   voice = false
   window.speechSynthesis?.cancel()
@@ -620,10 +691,12 @@ function connect() {
     const v = JSON.parse(e.data)
     if (v.key) {
       sessionStorage.seat = v.key
+      playSpeed = v.speed ?? playSpeed
       set('net', '● 已連線')
       return
     }
     s = v
+    playtestRecord?.(v, playSpeed)
     draw(true)
   }
   ws.onclose = (e) => {
