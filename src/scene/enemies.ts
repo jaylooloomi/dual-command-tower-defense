@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { ROAD_Y, laneHeading, lanePositionWorld } from './coords'
+import type { SceneMap } from './maps'
 import type { ProceduralTextures } from './textures'
 
 export interface EnemySnapshot {
@@ -52,7 +53,7 @@ export interface EnemiesHandle {
 
 const WAVE_BASE_HP = [34, 85, 145, 215, 290]
 
-export function createEnemiesSystem(textures: ProceduralTextures): EnemiesHandle {
+export function createEnemiesSystem(textures: ProceduralTextures, map: SceneMap): EnemiesHandle {
   const group = new THREE.Group()
   const entities = new Map<number, EnemyEntity>()
   const worldPositions = new Map<number, THREE.Vector3>()
@@ -214,8 +215,8 @@ export function createEnemiesSystem(textures: ProceduralTextures): EnemiesHandle
     hpBarBg.add(hpBarFill)
     root.add(hpBarBg)
 
-    const [wx, wy, wz] = lanePositionWorld(e.lane, Math.max(0, e.p), ROAD_Y)
-    const heading = laneHeading(e.lane, Math.max(0, e.p))
+    const [wx, wy, wz] = lanePositionWorld(map, e.lane, Math.max(0, e.p), ROAD_Y)
+    const heading = laneHeading(map, e.lane, Math.max(0, e.p))
     root.position.set(wx, wy, wz)
     bodyGroup.rotation.y = -heading
     group.add(root)
@@ -318,8 +319,8 @@ export function createEnemiesSystem(textures: ProceduralTextures): EnemiesHandle
         }
 
         const clampedP = Math.max(0, Math.min(1, ent.pSmooth))
-        const [wx, wy, wz] = lanePositionWorld(ent.lane, clampedP, ROAD_Y)
-        const targetYaw = -laneHeading(ent.lane, clampedP)
+        const [wx, wy, wz] = lanePositionWorld(map, ent.lane, clampedP, ROAD_Y)
+        const targetYaw = -laneHeading(map, ent.lane, clampedP)
         const yawDiff = Math.atan2(Math.sin(targetYaw - ent.yawSmooth), Math.cos(targetYaw - ent.yawSmooth))
         ent.yawSmooth += yawDiff * Math.min(1, dt * 14)
 

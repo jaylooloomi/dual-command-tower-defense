@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { CORE_POS, ROAD_Y, lanePositionWorld } from './coords'
+import type { SceneMap } from './maps'
 import type { ProceduralTextures } from './textures'
 import type { TowerType } from './towers'
 
@@ -69,7 +70,7 @@ export interface VfxHandle {
   update: (time: number, dt: number) => void
 }
 
-export function createVfxSystem(textures: ProceduralTextures): VfxHandle {
+export function createVfxSystem(textures: ProceduralTextures, map: SceneMap): VfxHandle {
   const group = new THREE.Group()
 
   const beams: BeamFx[] = []
@@ -389,7 +390,7 @@ export function createVfxSystem(textures: ProceduralTextures): VfxHandle {
       const steps = 12
       for (let i = 0; i < steps; i++) {
         const p = i / (steps - 1)
-        const [wx, wy, wz] = lanePositionWorld(lane, p, ROAD_Y + 0.35)
+        const [wx, wy, wz] = lanePositionWorld(map, lane, p, ROAD_Y + 0.35)
         delayedPulses.push({
           delay: i * 0.045,
           pos: new THREE.Vector3(wx, wy, wz),
@@ -397,14 +398,14 @@ export function createVfxSystem(textures: ProceduralTextures): VfxHandle {
           radius: 7.2,
         })
       }
-      const [midX, midY, midZ] = lanePositionWorld(lane, 0.45, ROAD_Y + 1.5)
+      const [midX, midY, midZ] = lanePositionWorld(map, lane, 0.45, ROAD_Y + 1.5)
       spawnFloatingLabel(new THREE.Vector3(midX, midY + 1.5, midZ), 'EMP 脈衝!', '#7ef5ff')
     },
     spawnPowerSurge(lane) {
       const steps = 8
       for (let i = 0; i < steps; i++) {
         const p = 1 - i / (steps - 1) // surges outward from Core!
-        const [wx, wy, wz] = lanePositionWorld(lane, p, ROAD_Y + 0.3)
+        const [wx, wy, wz] = lanePositionWorld(map, lane, p, ROAD_Y + 0.3)
         delayedPulses.push({
           delay: i * 0.04,
           pos: new THREE.Vector3(wx, wy, wz),

@@ -9,11 +9,17 @@ import {
   ICE_Y,
   JUNCTION_POS,
   ROAD_Y,
-  routes,
   toWorldX,
   toWorldZ,
 } from './coords'
+import type { SceneMap } from './maps'
 import { createTextSprite, type ProceduralTextures } from './textures'
+
+/** Rotation.y of the junction turntable that points an arrow along the first segment of a route. */
+function turntableAngle(route: number[][]): number {
+  const [[x0, y0], [x1, y1]] = route
+  return Math.atan2(-(y1 - y0), x1 - x0)
+}
 
 export interface StructuresHandle {
   group: THREE.Group
@@ -184,7 +190,8 @@ function createRouteTelemetryMaterial(): {
 
 export function createStationStructures(
   textures: ProceduralTextures,
-  sampleHeight: (wx: number, wz: number) => number
+  sampleHeight: (wx: number, wz: number) => number,
+  map: SceneMap
 ): StructuresHandle {
   const group = new THREE.Group()
 
@@ -342,15 +349,15 @@ export function createStationStructures(
   }
 
   group.add(buildViaduct(ENTRY_ROUTE, 4.8, true))
-  group.add(buildViaduct(routes.upper, 4.4, true))
-  group.add(buildViaduct(routes.lower, 4.5, true))
+  group.add(buildViaduct(map.routes.upper, 4.4, true))
+  group.add(buildViaduct(map.routes.lower, 4.5, true))
   group.add(buildViaduct(CORE_CONDUIT_ROUTE, 6.2, false))
 
   // Animated GLSL Telemetry Energy Ribbons on Upper & Lower Routes
   const upperTel = createRouteTelemetryMaterial()
   const lowerTel = createRouteTelemetryMaterial()
-  const upperRibbon = new THREE.Mesh(buildRouteRibbonGeometry(routes.upper, 2.05, ROAD_Y + 0.045), upperTel.material)
-  const lowerRibbon = new THREE.Mesh(buildRouteRibbonGeometry(routes.lower, 2.1, ROAD_Y + 0.045), lowerTel.material)
+  const upperRibbon = new THREE.Mesh(buildRouteRibbonGeometry(map.routes.upper, 2.05, ROAD_Y + 0.045), upperTel.material)
+  const lowerRibbon = new THREE.Mesh(buildRouteRibbonGeometry(map.routes.lower, 2.1, ROAD_Y + 0.045), lowerTel.material)
   group.add(upperRibbon, lowerRibbon)
 
   // --- 2. HOSTILE ENTRY BREACH PORTAL (West Edge) ---
@@ -704,11 +711,12 @@ export function createStationStructures(
     group.add(pylonGroup)
   }
 
-  addRoutePylon(196, 66, '上路', 'UPPER · LONG', '#7fd4ff')
-  addRoutePylon(825, 515, '下路', 'LOWER · DIRECT', '#ffb84d')
+  for (const sign of map.signs) addRoutePylon(sign.x, sign.y, sign.title, sign.sub, sign.accent)
 
   // Track smoothed state for buttery animations
-  let currentGateAngle = -Math.PI / 4
+  const upperTurn = turntableAngle(map.routes.upper)
+  const lowerTurn = turntableAngle(map.routes.lower)
+  let currentGateAngle = lowerTurn
   let coreHitFlash = 0
   let smoothUpperRel = 0
   let smoothLowerRel = 0
@@ -745,9 +753,9 @@ export function createStationStructures(
       // Junction turntable rotation (in XZ plane: +X=0, upper goes -Z (+PI/2), lower goes +X/+Z (-PI/4))
       const targetAngle =
         state.activeLane === 'upper'
-          ? Math.PI * 0.5
+          ? upperTurn
           : state.activeLane === 'lower'
-          ? -Math.PI * 0.25
+          ? lowerTurn
           : 0
       const diff = Math.atan2(Math.sin(targetAngle - currentGateAngle), Math.cos(targetAngle - currentGateAngle))
       currentGateAngle += diff * Math.min(1, dt * 8.0)

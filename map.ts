@@ -10,6 +10,7 @@ import { TOWER_COLORS, createTowersSystem, type TowerType } from './src/scene/to
 import { createEnemiesSystem } from './src/scene/enemies'
 import { createVfxSystem } from './src/scene/vfx'
 import { PAD_Y, WORLD_PADS } from './src/scene/coords'
+import type { SceneMap } from './src/scene/maps'
 import { audio } from './src/audio'
 
 export type CameraPreset = 'tactical' | 'top' | 'cinematic'
@@ -40,10 +41,12 @@ const CAMERA_PRESETS: Record<CameraPreset, SphericalPose> = {
 
 export function mount(
   el: HTMLElement,
+  map: SceneMap,
   onPad: (id: number) => void,
   onHover?: (id: number | null) => void
 ): StationController {
   el.innerHTML = ''
+  const palette = map.palette
 
   const initW = Math.max(el.clientWidth || 1000, 320)
   const initH = Math.max(el.clientHeight || Math.round(initW * 0.64), 200)
@@ -75,11 +78,11 @@ export function mount(
 
   // Scene & Polar Twilight Atmosphere
   const scene = new THREE.Scene()
-  scene.background = new THREE.Color('#051019')
-  scene.fog = new THREE.FogExp2('#061522', 0.0046)
+  scene.background = new THREE.Color(palette.background)
+  scene.fog = new THREE.FogExp2(palette.fog.color, palette.fog.density)
 
   // Procedural HDR Arctic Sky Environment Reflections
-  const envMap = createArcticEnvironment(renderer)
+  const envMap = createArcticEnvironment(renderer, palette)
   scene.environment = envMap
 
   // Camera
@@ -101,12 +104,12 @@ export function mount(
   let bloomEnabled = true
 
   // --- STUDIO THREE-POINT + ARCTIC LIGHTING RIG ---
-  const hemiLight = new THREE.HemisphereLight('#86cce8', '#0c1c28', 0.78)
+  const hemiLight = new THREE.HemisphereLight(palette.lights.hemi.sky, palette.lights.hemi.ground, palette.lights.hemi.intensity)
   scene.add(hemiLight)
 
   // Primary NW Cold Arctic Sun casting crisp soft shadows across bridges and turrets
-  const sunLight = new THREE.DirectionalLight('#e4f3ff', 2.65)
-  sunLight.position.set(-48, 72, -36)
+  const sunLight = new THREE.DirectionalLight(palette.lights.sun.color, palette.lights.sun.intensity)
+  sunLight.position.set(...palette.lights.sun.position)
   sunLight.castShadow = true
   const shadowSize = isSoftwareGpu ? 1024 : 2048
   sunLight.shadow.mapSize.set(shadowSize, shadowSize)
@@ -121,22 +124,22 @@ export function mount(
   scene.add(sunLight)
 
   // Glacial SE Rim Backlight to carve metallic bevels and snow ridges
-  const rimLight = new THREE.DirectionalLight('#4ec5f0', 0.92)
-  rimLight.position.set(54, 26, 48)
+  const rimLight = new THREE.DirectionalLight(palette.lights.rim.color, palette.lights.rim.intensity)
+  rimLight.position.set(...palette.lights.rim.position)
   scene.add(rimLight)
 
   // Subtle warm industrial ambient accent from the Southwest compound
-  const warmFill = new THREE.DirectionalLight('#ffaa55', 0.38)
-  warmFill.position.set(-40, 18, 50)
+  const warmFill = new THREE.DirectionalLight(palette.lights.warm.color, palette.lights.warm.intensity)
+  warmFill.position.set(...palette.lights.warm.position)
   scene.add(warmFill)
 
   // --- BUILD 3D WORLD SYSTEMS ---
   const textures = createProceduralTextures()
-  const terrain = createPolarTerrain(textures)
-  const structures = createStationStructures(textures, terrain.sampleHeight)
+  const terrain = createPolarTerrain(textures, map)
+  const structures = createStationStructures(textures, terrain.sampleHeight, map)
   const towers = createTowersSystem(textures)
-  const enemies = createEnemiesSystem(textures)
-  const vfx = createVfxSystem(textures)
+  const enemies = createEnemiesSystem(textures, map)
+  const vfx = createVfxSystem(textures, map)
 
   scene.add(terrain.group, structures.group, towers.group, enemies.group, vfx.group)
 
@@ -395,6 +398,7 @@ export function mount(
 
   // --- MAIN 60FPS ANIMATION LOOP ---
   let rafId = 0
+  let disposed = false
   let lastNow = performance.now()
   let elapsed = 0
 
@@ -484,6 +488,8 @@ export function mount(
     },
     projectPadToViewport,
     dispose() {
+      if (disposed) return
+      disposed = true
       cancelAnimationFrame(rafId)
       resizeObserver.disconnect()
       canvas.removeEventListener('contextmenu', onContextMenu)
@@ -492,10 +498,30 @@ export function mount(
       canvas.removeEventListener('pointerup', onPointerUp)
       canvas.removeEventListener('pointerleave', onPointerLeave)
       canvas.removeEventListener('wheel', onWheel)
+
+      // Release every geometry / material / material texture still attached to the scene graph
+      scene.traverse((obj) => {
+        const withGeometry = obj as THREE.Mesh
+        if (withGeometry.geometry) withGeometry.geometry.dispose()
+        const mats = Array.isArray(withGeometry.material) ? withGeometry.material : withGeometry.material ? [withGeometry.material] : []
+        for (const mat of mats) {
+          for (const value of Object.values(mat)) {
+            if (value instanceof THREE.Texture) value.dispose()
+          }
+          mat.dispose()
+        }
+      })
       textures.dispose()
       envMap.dispose()
+      bloomPass.dispose()
       composer.dispose()
+      renderer.renderLists.dispose()
       renderer.dispose()
+      renderer.forceContextLoss()
+      canvas.remove()
+
+      const globalWin = window as unknown as { __stationProjectPad?: unknown }
+      if (globalWin.__stationProjectPad === projectPadToViewport) delete globalWin.__stationProjectPad
     },
   }
 }
