@@ -484,7 +484,7 @@ export function mount(
   // Kept in the scene instead of removed and disposed: three.js frees a program when its last material goes,
   // so disposing the warm-up materials would make the first real use link the program again.
   let resolveReady!: () => void
-  const ready = new Promise<void>((resolve) => (resolveReady = resolve))
+  const disposal = new Promise<void>((resolve) => (resolveReady = resolve))
   const yieldToBrowser = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
   async function warmShaders() {
     // Let the start panel paint before the first compile.
@@ -492,20 +492,21 @@ export function mount(
     // With bloom on, the scene is drawn into the composer's buffer, which links different programs, so both variants
     // are warmed: the one in use first, then the other one for a later bloom toggle.
     for (const useBloom of bloomEnabled ? [true, false] : [false, true]) {
-      if (disposed) return resolveReady()
+      if (disposed) return
       renderer.setRenderTarget(useBloom ? composer.readBuffer : null)
       renderer.compile(scene, camera)
       renderer.setRenderTarget(null)
       await yieldToBrowser()
       // One real frame per variant: the bloom and output passes and the shadow maps link on their first render.
-      if (disposed) return resolveReady()
+      if (disposed) return
       if (useBloom) composer.render()
       else renderer.render(scene, camera)
       await yieldToBrowser()
     }
-    resolveReady()
   }
-  void warmShaders()
+  const ready = Promise.race([disposal, warmShaders()])
+  // A failure can precede the first click. Keep ready rejected for the start handler.
+  void ready.catch(error => console.error('Scene warm-up failed', error))
 
   function projectPadToViewport(slot: number): { x: number; y: number } | null {
     const pad = WORLD_PADS[slot]

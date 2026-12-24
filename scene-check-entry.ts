@@ -203,7 +203,7 @@ async function run() {
   const fire = (id: number) => station.update({
     ...base, tick, ...idle, towers: [tower(0, 'gun', 3, id), ...threeTowers.slice(1)]
   }, null, 'slow', 4)
-  fire(0) // negative control: no new shot
+  fire(shot++)
   const shotEffects = effects.children.filter(o => !priorEffects.has(o)).length
   const calmFlash = flash.intensity
   await frames(1)

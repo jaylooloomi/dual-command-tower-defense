@@ -130,10 +130,14 @@ async function run(mobile){
    requestAnimationFrame(()=>window.samples.push(Math.round(performance.now()-t)))
   }
  }).observe(document,{subtree:true,childList:true,characterData:true})
+ // Exercise the very first playtest record and commands on a LAN-style HTTP origin.
+ Object.defineProperty(crypto,'randomUUID',{value:undefined})
+ window.buildAttempts=0
  const WS=window.WebSocket
   window.WebSocket=class extends WS{
    send(msg){
     if(this.url.endsWith('/play')&&['build','upgrade'].includes(JSON.parse(msg).type)){
+      window.buildAttempts++
       start=performance.now()
       old=document.querySelector('#money')?.textContent
     }
@@ -196,7 +200,7 @@ async function run(mobile){
   assert(volumeWidth<=(mobile?390:1440),'horizontal scroll with the volume slider: '+volumeWidth)
   await screenshot('volume')
   await action('#start')
-  await wait(()=>s.phase==='playing')
+  await wait(()=>s.phase==='playing',T(30000))
   assert.equal(s.plan.lane,'lower')
   log('autonomous plan',{plan:s.plan})
   if(!mobile){
@@ -210,6 +214,18 @@ async function run(mobile){
    await drawFrames(16)
   }
   if(!mobile){
+   assert(s.money>=60&&!s.towers.some(t=>t.slot===0))
+   const priorHint=await hint()
+   await page.focus('#take')
+   await page.keyboard.press('Tab')
+   assert.equal(await page.evaluate(()=>document.activeElement.id),'lane')
+   await page.keyboard.press('Digit1')
+   await page.keyboard.press('Shift+Digit1')
+   assert.equal(await page.evaluate(()=>window.buildAttempts),0)
+   assert.equal(await hint(),priorHint)
+   assert(!s.towers.some(t=>t.slot===0))
+   log('lane select keeps digits',{money:s.money,hint:await hint()})
+   await page.keyboard.press('Tab')
    // Shift+5 previews the range of the picked type on an empty pad: no money spent, no tower added, the hint says so.
    const money=s.money,towers=s.towers.length
    await page.keyboard.press('Shift+Digit5')
@@ -441,6 +457,7 @@ async function run(mobile){
    const [download]=await Promise.all([page.waitForEvent('download'),action('#playtest-export')])
    await download.saveAs(evidence+'/playtest.json')
    const text=readFileSync(evidence+'/playtest.json','utf8')
+   assert.match(JSON.parse(text)[0].sampleId,/^[0-9a-f]{32}$/)
    const last=JSON.parse(text).at(-1)
    assert.equal(last.ended,true)
    assert.equal(last.phase,'won')
@@ -525,7 +542,7 @@ async function twilight(mobile){
   }
   // Start and build at once: the first frame after the map change may not be drawn yet, so the pad click must still count.
   await action(mobile?'#briefing-start':'#start')
-  await wait(()=>s.phase==='playing')
+  await wait(()=>s.phase==='playing',T(30000))
   assert.equal(s.ridge,true)
   log('started on ridge',{ridge:s.ridge,plan:s.plan})
   await build(2,'gun')

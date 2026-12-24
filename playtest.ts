@@ -1,3 +1,5 @@
+import { clientId } from './src/client-id.ts'
+
 // A new session starts when the room changes (lobby, replay, retry make a new room id) or the tick goes backwards.
 export function sameMatch(last: { roomId: string; tick: number } | undefined, s: { roomId: string; tick: number }) {
   return !!last && last.roomId === s.roomId && s.tick >= last.tick
@@ -72,7 +74,7 @@ export function recorder() {
       previous = 0
       save.disabled = false
       current = {
-        sampleId: crypto.randomUUID(),
+        sampleId: clientId(),
         speed,
         roomId: s.roomId,
         firstTick: s.tick,

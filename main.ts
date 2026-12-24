@@ -1,3 +1,5 @@
+import { startGate } from './src/start-gate'
+import { clientId } from './src/client-id'
 import { mount, type CameraPreset, type StationController } from './map'
 import { VolumeGesture } from './src/volume-gesture'
 import { stationCopy, stationMaps, type StationId } from './src/scene/maps'
@@ -99,7 +101,7 @@ function send(cmdType: string, data = {}) {
     JSON.stringify({
       type: cmdType,
       ...data,
-      commandId: crypto.randomUUID(),
+      commandId: clientId(),
       roomId: s.roomId,
       basedOnSeq: s.seq,
       expiresAtTick: s.tick + 60,
@@ -152,6 +154,8 @@ function syncMapPicker() {
 // Tear the old scene down completely before the new one is built, so the WebGL context and textures are released.
 function mountStation(id: StationId) {
   station?.dispose()
+  set('briefing-start', '▶ 啟動防衛協定')
+  set('start', '▶　開始防守')
   preview = null
   mapId = id
   station = mount($('map'), stationMaps[id], pad, undefined, stationCopy[id].canvasLabel)
@@ -198,7 +202,7 @@ const rangeHint = (slot: number) => {
 window.addEventListener('keydown', (e) => {
   // Focused form fields (including the volume slider) keep their keys, except M on the slider
   const onVolumeSlider = e.target === $('volume') && e.key.toLowerCase() === 'm'
-  const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement
+  const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement
   if ((typing && !onVolumeSlider) || e.repeat) return
   // Ctrl, Alt, Win and IME composition keep their own meaning, so no game shortcut fires
   if (e.ctrlKey || e.altKey || e.metaKey || e.isComposing) return
@@ -513,13 +517,24 @@ function draw(remote = false) {
 }
 
 // Wire primary actions & overlay CTAs
+const startWhenReady = startGate(
+  () => !handedOver && s?.phase === 'ready' && ws.readyState === WebSocket.OPEN
+    ? { station, roomId: s.roomId, socket: ws } : undefined,
+  () => send('start', { guided: true, ridge: mapId === 'ridge' }),
+  () => {
+    mountStation(mapId)
+    draw()
+    set('briefing-start', '載入失敗，點此重試')
+    set('start', '重試開局')
+  }
+)
 const triggerStart = () => {
   selected = null
   preview = null
   type = 'gun'
   audio.unlock()
   audio.playUiTick()
-  send('start', { guided: true, ridge: mapId === 'ridge' })
+  void startWhenReady()
 }
 const triggerReplay = () => {
   selected = null
