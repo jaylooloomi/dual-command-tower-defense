@@ -3,16 +3,27 @@ import {mkdirSync,writeFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
 import {pads} from './geometry.ts'
 const base=process.env.GAME_URL||'http://127.0.0.1:5189'
-const evidence='evidence'
+const evidence=process.env.OUTPUT_DIR||'test-results'
 mkdirSync(evidence,{recursive:true})
-const browser=await chromium.launch({channel:'msedge'})
+// GitHub runners have no GPU; CI (CI=true) gets software WebGL. Local runs keep the default GPU path.
+const args=process.env.CI?['--use-angle=swiftshader','--enable-unsafe-swiftshader']:[]
+// CI runners are much slower, so waits are longer there.
+const slow=!!process.env.CI
+const T=ms=>slow?ms*3:ms
+const browser=await chromium.launch({channel:process.platform==='win32'?'msedge':undefined,args})
 const result={date:new Date().toISOString(),base,browser:browser.version(),tests:[],errors:[]}
 const save=()=>writeFileSync(evidence+'/e2e.json',JSON.stringify(result,null,2))
 async function run(mobile){
  const viewport=mobile?{width:390,height:844}:{width:1440,height:900}
  const name=mobile?'mobile':'desktop'
  const page=await browser.newPage({viewport,isMobile:mobile,hasTouch:mobile})
- page.setDefaultTimeout(6000)
+ await page.route(/^https:\/\/fonts\.(googleapis|gstatic)\.com\//,r=>r.abort())
+ // Without a GPU, drawing takes all the CPU and the game server starves, so CI draws a frame every 1.5 s.
+ if(slow)await page.addInitScript(gap=>{
+  const draw=window.requestAnimationFrame.bind(window)
+  window.requestAnimationFrame=fn=>setTimeout(()=>draw(fn),gap)
+ },1500)
+ page.setDefaultTimeout(slow?30000:6000)
  let s,connections=0
  const observed=new Set()
  const rows=[]
@@ -55,10 +66,10 @@ async function run(mobile){
    }
   })
  })
- const wait=async(fn,ms=5000)=>{
+ const wait=async(fn,ms=T(5000))=>{
   const until=Date.now()+ms
   while(!fn()){
-   if(Date.now()>until)throw Error('Timeout '+fn+' '+JSON.stringify([s?.phase,s?.tick,s?.plan,s?.towers,s?.events.slice(0,4)]))
+   if(Date.now()>until)throw Error('Timeout '+fn+' '+JSON.stringify([s?.phase,s?.tick,s?.plan,s?.towers,s?.events]))
    await page.waitForTimeout(20)
   }
  }
@@ -76,8 +87,8 @@ async function run(mobile){
  }
  const screenshot=async id=>page.screenshot({path:evidence+'/'+name+'-'+id+'.png'})
  try{
-  await page.goto(base)
-  await wait(()=>s?.phase==='ready',15000)
+  await page.goto(base,{timeout:30000})
+  await wait(()=>s?.phase==='ready',T(15000))
   await page.locator('canvas').waitFor()
   await page.waitForTimeout(450)
   await action('#start')
@@ -116,7 +127,7 @@ async function run(mobile){
    log('restored')
    const room=s.roomId,before=s.tick
    await page.evaluate(()=>window.testSocket.close())
-   await wait(()=>connections>=2&&s.tick>before+5,10000)
+   await wait(()=>connections>=2&&s.tick>before+5,T(10000))
    assert.equal(s.roomId,room);assert.equal(s.towers.length,1)
    log('resumed',{connections,before})
    const send=async cmd=>page.evaluate(c=>window.testSocket.send(JSON.stringify(c)),cmd)
@@ -135,11 +146,11 @@ async function run(mobile){
    log('TTS toggled twice (audio unverified)')
   }else{
    await build(1,'blast')
-   await wait(()=>s.money>=70,16000)
+   await wait(()=>s.money>=70,T(16000))
    await build(2,'slow')
    await screenshot('play')
    for(const level of [2,3])for(const slot of [0,1,2]){
-    await wait(()=>s.money>=60*(level-1),30000)
+    await wait(()=>s.money>=60*(level-1),T(30000))
     await pad(slot);await action('#upgrade')
     await wait(()=>s.towers.some(t=>t.slot===slot&&t.level===level))
     log('upgrade',{slot,level})
@@ -160,8 +171,9 @@ async function run(mobile){
  finally{await page.close()}
 }
 try{
- const settled=await Promise.allSettled([run(false),run(true)])
- for(const r of settled)if(r.status==='rejected'){console.error(r.reason);result.errors.push(r.reason.message)}
+ for(const mobile of [false,true]){
+  try{await run(mobile)}catch(e){console.error(e);result.errors.push((mobile?'mobile':'desktop')+': '+e.message)}
+ }
  result.pass=!result.errors.length
  if(!result.pass)process.exitCode=1
 }finally{save();await browser.close()}
