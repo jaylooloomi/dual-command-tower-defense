@@ -186,21 +186,23 @@ async function run(mobile){
     await drawFrames(3)
     await screenshot('motion-low')
     // With motion reduced a camera switch lands in its new place on the next frame, with no easing.
-    // Pad 0 as a fraction of the canvas, so a layout change does not look like camera movement.
-    const padFraction=()=>page.evaluate(()=>{
-     const p=window.__stationProjectPad(0),r=document.querySelector('canvas').getBoundingClientRect()
-     return {x:p.x/r.width,y:p.y/r.height}
+    // Every pad as a fraction of the canvas, so a layout change does not look like camera movement.
+    // One pad alone can land near the same spot from both views, so all eight are compared.
+    const padFractions=()=>page.evaluate(()=>{
+     const r=document.querySelector('canvas').getBoundingClientRect()
+     return [0,1,2,3,4,5,6,7].map(i=>{const p=window.__stationProjectPad(i);return {x:p.x/r.width,y:p.y/r.height}})
     })
-    const near=(a,b,tol)=>Math.abs(a.x-b.x)<tol&&Math.abs(a.y-b.y)<tol
-    const tactical=await padFraction()
+    const farthest=(a,b)=>Math.max(...a.map((p,i)=>Math.max(Math.abs(p.x-b[i].x),Math.abs(p.y-b[i].y))))
+    const tactical=await padFractions()
     await action('[data-cam="top"]')
     await drawFrames(1)
-    const quick=await padFraction()
+    const quick=await padFractions()
     await drawFrames(3)
-    const settled=await padFraction()
-    assert(!near(quick,tactical,0.02),'top camera did not move the view')
-    assert(near(quick,settled,0.01),'camera eased instead of jumping: '+JSON.stringify({tactical,quick,settled}))
-    log('camera jumped in one frame',{tactical,quick,settled})
+    const settled=await padFractions()
+    assert(farthest(quick,tactical)>0.02,'top camera did not move the view')
+    assert(farthest(quick,settled)<0.01,'camera eased instead of jumping')
+    const moved=farthest(quick,tactical)
+    log('camera jumped in one frame',{movedFraction:moved})
     await action('[data-cam="tactical"]')
     s=undefined
     await page.reload({timeout:30000})
