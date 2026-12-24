@@ -235,13 +235,21 @@ async function run(mobile){
    await drawFrames(3)
    await screenshot('motion-low')
    // With motion reduced a camera switch lands in its new place on the next frame, with no easing.
+   // Pad 0 as a fraction of the canvas, so a layout change does not look like camera movement.
+   const padFraction=()=>page.evaluate(()=>{
+    const p=window.__stationProjectPad(0),r=document.querySelector('canvas').getBoundingClientRect()
+    return {x:p.x/r.width,y:p.y/r.height}
+   })
+   const near=(a,b,tol)=>Math.abs(a.x-b.x)<tol&&Math.abs(a.y-b.y)<tol
+   const tactical=await padFraction()
    await action('[data-cam="top"]')
    await drawFrames(1)
-   const quick=await page.evaluate(()=>window.__stationProjectPad(0))
+   const quick=await padFraction()
    await drawFrames(3)
-   const settled=await page.evaluate(()=>window.__stationProjectPad(0))
-   assert(Math.abs(quick.x-settled.x)<2&&Math.abs(quick.y-settled.y)<2,'camera eased instead of jumping')
-   log('camera jumped in one frame',{quick,settled})
+   const settled=await padFraction()
+   assert(!near(quick,tactical,0.02),'top camera did not move the view')
+   assert(near(quick,settled,0.01),'camera eased instead of jumping: '+JSON.stringify({tactical,quick,settled}))
+   log('camera jumped in one frame',{tactical,quick,settled})
    await action('[data-cam="tactical"]')
    s=undefined
    await page.reload({timeout:30000})
