@@ -86,13 +86,12 @@ function poses(): Map<string, number[]> {
   })
   return out
 }
-// Objects present in both snapshots whose pose differs, plus objects that appeared since the first one.
+// Objects present in both snapshots whose pose differs, ignoring newly added objects.
 function motionBetween(a: Map<string, number[]>, b: Map<string, number[]>) {
   let changed = 0
   for (const [id, pose] of b) {
     const before = a.get(id)
-    if (!before) changed++
-    else if (pose.some((v, i) => Math.abs(v - before[i]) > 1e-9)) changed++
+    if (before && pose.some((v, i) => Math.abs(v - before[i]) > 1e-9)) changed++
   }
   return changed
 }
@@ -175,8 +174,8 @@ async function run() {
   station.setCameraPreset('tactical')
   await play('full motion again, bloom on', { towers: [tower(1, 'blast', 3, shot++, aim)], enemies: [enemy(7, 'upper', 0.6)] })
 
-  // Still frame: with no enemies, same state, reduced motion: nothing in the scene may move between frames.
-  const idle = { towers: threeTowers, enemies: [] }
+  // Still frame: fixed enemy, same state, reduced motion: nothing in the scene may move between frames.
+  const idle = { towers: threeTowers, enemies: [enemy(8, 'lower', 0.5)] }
   station.setMotion(true)
   await play('calm: idle, pads and decorations', { ...idle }, { preview: 4, type: 'slow' })
   await frames(30)
@@ -187,11 +186,33 @@ async function run() {
   station.setMotion(false)
   await frames(12)
   const fullMoved = motionBetween(calmA, poses())
-  // Reduced motion with a fresh shot: the turrets turn and the shot effects are added to the scene.
+  // Let the transition back to reduced motion settle before sampling the same rigs.
   station.setMotion(true)
-  const beforeFire = poses()
-  await play('calm: fire', { towers: [tower(0, 'gun', 3, shot++, aim), tower(1, 'slow', 3, shot++, aim), tower(2, 'blast', 3, shot++, aim)], enemies: [enemy(8, 'lower', 0.5)] }, { preview: 4, type: 'slow' }, 6)
-  const calmFireMoved = motionBetween(beforeFire, poses())
+  await frames(30)
+  const scene = station.inspect().scene
+  const effects = scene.getObjectByName('combat-effects')!
+  const flash = scene.getObjectByName('combat-flash') as import('three').PointLight
+  const recoil = new Map<import('three').Object3D, number>()
+  scene.traverse(o => {
+    if (o.name === 'tower-recoil') recoil.set(o, o.position.x)
+  })
+  const baseline = poses()
+  await frames(4)
+  const baselineMoved = motionBetween(baseline, poses())
+  const priorEffects = new Set(effects.children)
+  const fire = (id: number) => station.update({
+    ...base, tick, ...idle, towers: [tower(0, 'gun', 3, id), ...threeTowers.slice(1)]
+  }, null, 'slow', 4)
+  fire(0) // negative control: no new shot
+  const shotEffects = effects.children.filter(o => !priorEffects.has(o)).length
+  const calmFlash = flash.intensity
+  await frames(1)
+  const turretRecoil = [...recoil].some(([o, x]) => o.position.x < x)
+  station.setMotion(false)
+  fire(shot++)
+  const litFlash = flash.intensity
+  station.setMotion(true)
+  const clearedFlash = flash.intensity
   station.setMotion(false)
 
   // Build and remove: ten rounds of building, upgrading, enemies and clearing. Live buffers must stop growing after round 3.
@@ -217,7 +238,7 @@ async function run() {
     totalLinks: after,
     calmMoved,
     fullMoved,
-    calmFireMoved,
+    baselineMoved, turretRecoil, shotEffects, calmFlash, litFlash, clearedFlash,
     liveAfterRound,
     steps,
   }

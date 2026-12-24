@@ -198,6 +198,7 @@ export function createTowersSystem(textures: ProceduralTextures): TowersHandle {
     const root = new THREE.Group()
     const turretPivot = new THREE.Group()
     const recoilGroup = new THREE.Group()
+    recoilGroup.name = 'tower-recoil'
     const accentHex = TOWER_COLORS[type]
 
     const matAccent = ghost

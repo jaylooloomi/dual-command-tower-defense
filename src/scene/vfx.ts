@@ -89,6 +89,8 @@ export function createVfxSystem(textures: ProceduralTextures, map: SceneMap): Vf
   // Dynamic pooled combat flash point light (zero per-shot light allocation!)
   const flashLight = new THREE.PointLight('#58ffda', 0, 32, 1.6)
   flashLight.position.set(0, 6, 0)
+  group.name = 'combat-effects'
+  flashLight.name = 'combat-flash'
   group.add(flashLight)
   let flashIntensity = 0
 
