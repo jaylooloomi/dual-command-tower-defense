@@ -354,7 +354,7 @@ async function run(mobile){
    await page.setViewportSize({width:390,height:844})
    await screenshot('end-390')
    const row=await page.evaluate(()=>{
-    const card=document.querySelector('.debrief-card').getBoundingClientRect()
+    const card=document.querySelector('#debrief .debrief-card').getBoundingClientRect()
     const buttons=[...document.querySelectorAll('.debrief-actions .debrief-cta')].map(b=>b.getBoundingClientRect())
     return {inside:buttons.every(b=>b.left>=card.left&&b.right<=card.right),sameRow:buttons.length===2&&Math.abs(buttons[0].top-buttons[1].top)<2,sameHeight:buttons.length===2&&Math.abs(buttons[0].height-buttons[1].height)<1,heights:buttons.map(b=>b.height),count:buttons.length}
    })
@@ -439,7 +439,7 @@ async function twilight(mobile){
    log('four switches left one canvas',{canvases:await page.locator('canvas').count()})
   }
   // Start and build at once: the first frame after the map change may not be drawn yet, so the pad click must still count.
-  await action('#start')
+  await action(mobile?'#briefing-start':'#start')
   await wait(()=>s.phase==='playing')
   assert.equal(s.ridge,true)
   log('started on ridge',{ridge:s.ridge,plan:s.plan})
@@ -460,12 +460,12 @@ async function twilight(mobile){
    await wait(()=>s.phase!=='playing',T(150000))
    assert.equal(s.phase,'lost')
    log('lost without towers',{phase:s.phase,hp:s.hp,seconds:s.tick/20})
-   await page.locator('.debrief-card').waitFor({state:'visible'})
+   await page.locator('#debrief .debrief-card').waitFor({state:'visible'})
    await page.evaluate(()=>{document.activeElement?.blur()})
    await page.waitForTimeout(T(450))
    await screenshot('end')
    const end=await page.evaluate(()=>{
-    const card=document.querySelector('.debrief-card').getBoundingClientRect()
+    const card=document.querySelector('#debrief .debrief-card').getBoundingClientRect()
     const buttons=[...document.querySelectorAll('.debrief-actions .debrief-cta')].map(b=>b.getBoundingClientRect())
     return {width:document.documentElement.scrollWidth,inside:buttons.length===2&&buttons.every(b=>b.left>=card.left&&b.right<=card.right&&b.bottom<=card.bottom),sameHeight:buttons.length===2&&Math.abs(buttons[0].height-buttons[1].height)<1,heights:buttons.map(b=>b.height)}
    })
@@ -501,7 +501,8 @@ async function twilight(mobile){
    await wait(()=>s?.phase==='playing'&&s.ridge===true,T(15000))
    await page.locator('canvas').waitFor()
    assert.match(await label(),/暮光裂谷/)
-   assert.equal(await page.locator('[data-map]').first().isVisible(),false)
+  // The socket receives the first state a moment before the page has drawn it.
+  await page.locator('[data-map]').first().waitFor({state:'hidden'})
    log('reload kept ridge',{ridge:s.ridge,label:await label()})
   }
  }catch(e){await screenshot('failure').catch(()=>{});throw e}
