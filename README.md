@@ -5,7 +5,7 @@
 
 [本機遊戲入口](http://127.0.0.1:5186/) · Three.js 3D PBR 戰術塔防 × MCP AI 隊友共玩 · 建議 Node 22+ 與現代瀏覽器。僅監聽本機，請透過 `127.0.0.1:5186`（或 `localhost:5186`）開啟，不可直接雙擊 `index.html`。
 
-![雙路指揮 3D 實機戰鬥預覽動圖](evidence/gameplay-preview.gif)
+[![雙路指揮 3D 實機戰鬥預覽動圖](evidence/gameplay-preview.gif)](https://cdn.jsdelivr.net/gh/jaylooloomi/dual-command-tower-defense@main/evidence/intro-trailer.mp4)
 
 ---
 
@@ -48,7 +48,7 @@ flowchart LR
 
 ### 🎬 3D 重製介紹影片（含配樂與功能導覽）
 
-> **[▶ 點此觀看／下載完整介紹影片 `evidence/intro-trailer.mp4`（1280×800 · H.264 + AAC · 20 秒）](evidence/intro-trailer.mp4)**
+> **[▶ 點此觀看／下載完整介紹影片 `evidence/intro-trailer.mp4`（1280×800 · H.264 + AAC · 20 秒）](https://cdn.jsdelivr.net/gh/jaylooloomi/dual-command-tower-defense@main/evidence/intro-trailer.mp4)**
 
 <video src="evidence/intro-trailer.mp4" controls muted playsinline width="100%"></video>
 
@@ -132,6 +132,6 @@ npm.cmd run dev
 
 - **單元與型別檢查**：`./node_modules/.bin/tsc` 通過；`node --test room.test.ts router.test.ts` 通過 7 項（五波平衡、人機雙座位權限隔離、過期與重複拒絕、MCP 正常／超時／離線／手動接管）。
 - **3D 視覺與多裝置實機驗證**：
-  - 重拍並統一所有展示素材：[桌面 1440×900](evidence/station-1440.png)、[電影視角 + EMP](evidence/station-cinematic.png)、[任務簡報](evidence/station-briefing.png)、[手機 390×844](evidence/station-390.png)、[循環戰鬥 GIF](evidence/gameplay-preview.gif) 與 [介紹影片 MP4](evidence/intro-trailer.mp4)。
+  - 重拍並統一所有展示素材：[桌面 1440×900](evidence/station-1440.png)、[電影視角 + EMP](evidence/station-cinematic.png)、[任務簡報](evidence/station-briefing.png)、[手機 390×844](evidence/station-390.png)、[循環戰鬥 GIF](evidence/gameplay-preview.gif) 與 [介紹影片 MP4](https://cdn.jsdelivr.net/gh/jaylooloomi/dual-command-tower-defense@main/evidence/intro-trailer.mp4)。
   - 確認 1440×900 桌面滿版零捲軸、390×844 手機零水平溢位且主控台 **0 錯誤**。
 - **既有測試紀錄**：[Edge E2E](evidence/e2e.json)、[真 Codex 事件](evidence/codex.json) 與 [超時備援紀錄](evidence/timeout.json) 均保留於 `evidence/` 目錄。
