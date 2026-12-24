@@ -7,10 +7,15 @@ if(process.platform!=='win32'||process.arch!=='x64'||!process.version.startsWith
  throw Error('Build with the signed Windows x64 release of Node 24')
 }
 const system=join(process.env.SystemRoot,'System32')
+// Windows PowerShell 5.1 must not load PowerShell 7's module path: on GitHub runners that breaks Security cmdlets.
+function signatureEnv(){
+ const {PSModulePath,...env}=process.env
+ return {...env,PACK_RUNTIME:process.execPath}
+}
 execFileSync(join(system,'WindowsPowerShell/v1.0/powershell.exe'),[
  '-NoProfile','-NonInteractive','-Command',
  '$s=Get-AuthenticodeSignature -LiteralPath $env:PACK_RUNTIME; if($s.Status -ne "Valid" -or $s.SignerCertificate.Subject -notmatch "OpenJS Foundation"){exit 1}'
-],{env:{...process.env,PACK_RUNTIME:process.execPath},windowsHide:true})
+],{env:signatureEnv(),windowsHide:true})
 
 // PACK_WORK and PACK_OUT let a local run keep its scratch files and ZIP outside the repository.
 const work=process.env.PACK_WORK||'test-results'
