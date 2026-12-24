@@ -20,6 +20,8 @@ let voice = false
 let bloom = true
 // Reduced motion: camera drift and shake, snow and ambient animation off. Starts from localStorage.motion or the OS setting.
 let motionLow = false
+// Glow state from before reduced motion switched it off, restored when motion comes back.
+let bloomBeforeCalm = true
 // Shift+digit range preview: a pad to show the tower's range for, without building. Null when off.
 let preview: number | null = null
 let playSpeed = 1
@@ -179,19 +181,19 @@ function applyCamPreset(preset: CameraPreset) {
 }
 
 // Shift+digit shows the range of the picked tower type on that pad (or the tower already there). Nothing is built or paid.
+// Only during a match: before the start or after it ends there is nothing to build, so the key does nothing.
 function previewPad(id: number) {
+  if (s?.phase !== 'playing') return
   selected = null
   preview = id
   draw()
 }
 
-// Pad numbers come from the physical key (e.code), so Shift+1 still reads as 1 and the numpad works too.
 const rangeHint = (slot: number) => {
   const tower = s?.towers?.find((v: any) => v.slot === slot)
   const spec = WEAPON_SPECS[tower ? (tower.type as TowerType) : type]
   const head = `塔位 ${slot + 1}　${spec.name}${tower ? ' Lv.' + tower.level : ''}　射程 ${spec.range}`
-  if (!tower && s?.phase === 'playing') return `${head}　按 ${slot + 1} 建造，Esc 取消`
-  return `${head}　Esc 取消`
+  return tower ? `${head}　Esc 取消` : `${head}　按 ${slot + 1} 建造，Esc 取消`
 }
 
 window.addEventListener('keydown', (e) => {
@@ -201,10 +203,14 @@ window.addEventListener('keydown', (e) => {
   if ((typing && !onVolumeSlider) || e.repeat) return
   // Ctrl, Alt, Win and IME composition keep their own meaning, so no game shortcut fires
   if (e.ctrlKey || e.altKey || e.metaKey || e.isComposing) return
-  const digit = /^(?:Digit|Numpad)([1-8])$/.exec(e.code)
-  if (digit) {
-    if (e.shiftKey) previewPad(+digit[1] - 1)
-    else pad(+digit[1] - 1)
+  // Top-row digits are read by physical key (e.code), so Shift+1 still reads as 1. Numpad digits need e.key to be
+  // 1–8 too: with NumLock off, or with Shift held, the browser reports navigation keys and nothing should happen.
+  const top = /^Digit([1-8])$/.exec(e.code)
+  const numpad = /^Numpad[1-8]$/.test(e.code) && /^[1-8]$/.test(e.key)
+  if (top || numpad) {
+    const slot = top ? +top[1] - 1 : +e.key - 1
+    if (e.shiftKey) previewPad(slot)
+    else pad(slot)
     return
   }
   const k = e.key.toLowerCase()
@@ -252,6 +258,8 @@ function computeGrade(hp: number, won: boolean): string {
 
 function draw() {
   if (!s) return
+  // The preview lives only while a match is running (the start and the end screens never show it).
+  if (s.phase !== 'playing') preview = null
   // The server's flag decides the map once a match has started; before that the player's pick stands.
   const want: StationId = s.phase === 'ready' ? mapId : s.ridge ? 'ridge' : 'ice'
   if (want !== mapId) mountStation(want)
@@ -388,7 +396,7 @@ function draw() {
   if (planBar) {
     if (live && p && !(s.guided && !s.towers.length && !l)) {
       // Measured against the gate window the server opened, so 600-tick Codex openings and early releases fill correctly.
-      const pct = planProgressPercent({ tick: s.tick, windowStart, executeAtTick: p.executeAtTick, idle: false })
+      const pct = planProgressPercent({ tick: s.tick, windowStart, executeAtTick: p.executeAtTick })
       planBar.style.width = pct + '%'
     } else if (live && s.manual && s.remaining) {
       const span = Math.max(1, windowEnd - windowStart)
@@ -636,12 +644,17 @@ $('bloom-toggle').onclick = () => {
 // Without a stored choice, the OS "reduce motion" setting decides and follows changes to it.
 const reduceMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
 function applyMotion(low: boolean) {
+  if (low !== motionLow) {
+    // Reduced motion starts with the glow off; switching motion back on restores what the player had.
+    if (low) {
+      bloomBeforeCalm = bloom
+      bloom = false
+    } else bloom = bloomBeforeCalm
+  }
   motionLow = low
   document.documentElement.classList.toggle('calm', low)
   set('motion-toggle', low ? '動態 關' : '動態 開')
   $('motion-toggle').classList.toggle('active', !low)
-  // Reduced motion starts with the glow off; the player can still switch it on.
-  bloom = !low
   station.setBloom(bloom)
   $('bloom-toggle').classList.toggle('active', bloom)
   station.setMotion(low)

@@ -147,8 +147,6 @@ export function createVfxSystem(textures: ProceduralTextures, map: SceneMap): Vf
   const snowUniforms = {
     uTime: { value: 0 },
     uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) },
-    // Switched off, not hidden: a hidden snow layer would not be compiled by the warm-up pass.
-    uAmount: { value: 1 },
   }
   const snowMat = new THREE.ShaderMaterial({
     transparent: true,
@@ -176,13 +174,12 @@ export function createVfxSystem(textures: ProceduralTextures, map: SceneMap): Vf
       }
     `,
     fragmentShader: `
-      uniform float uAmount;
       varying float vAlpha;
       void main() {
         float d = length(gl_PointCoord - vec2(0.5));
         if (d > 0.5) discard;
         float soft = smoothstep(0.5, 0.08, d);
-        gl_FragColor = vec4(0.84, 0.96, 1.0, soft * vAlpha * uAmount);
+        gl_FragColor = vec4(0.84, 0.96, 1.0, soft * vAlpha);
       }
     `,
   })
@@ -360,7 +357,7 @@ export function createVfxSystem(textures: ProceduralTextures, map: SceneMap): Vf
     },
     setCalm(next) {
       calm = next
-      snowUniforms.uAmount.value = next ? 0 : 1
+      snowPoints.visible = !next
     },
     warmup() {
       const g = new THREE.Group()

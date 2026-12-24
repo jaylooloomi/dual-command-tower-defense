@@ -11,7 +11,7 @@ const server=await createServer({logLevel:'error',server:{host:'127.0.0.1',port:
 await server.listen()
 const base=server.resolvedUrls.local[0]
 // Same GPU policy as e2e.mjs: CI has no GPU, so it draws with software WebGL.
-const args=process.env.CI?['--use-angle=swiftshader','--enable-unsafe-swiftshader']:[]
+const args=process.env.CI?['--use-angle=swiftshader-webgl','--enable-unsafe-swiftshader']:[]
 const browser=await chromium.launch({channel:process.platform==='win32'?'msedge':undefined,args})
 let report
 try{

@@ -95,6 +95,14 @@ async function run(mobile){
   }
  }
  const action=async(sel,opt={})=>page.locator(sel)[mobile?'tap':'click'](opt)
+   const hint=()=>page.locator('#hint').innerText()
+   const until=async(fn,ms=T(5000))=>{
+    const end=Date.now()+ms
+    while(!(await fn())){
+     if(Date.now()>end)throw Error('Timeout hint '+await hint())
+     await page.waitForTimeout(50)
+    }
+   }
  // Draws n frames before returning. The game moves at most 0.05 s per frame, so a screenshot or camera check
  // needs real frames. Locally it only waits.
  const drawFrames=async n=>{
@@ -159,6 +167,50 @@ async function run(mobile){
   await wait(()=>s.tick>=110)
   assert(!s.last)
   log('tutorial waited for tower')
+  // Keyboard range preview, reduced motion, and a reload happen before the first tower: the first batch is still held.
+  if(!mobile){
+    // Shift+5 previews the range of the picked type on an empty pad: no money spent, no tower added, hint says so.
+    const money=s.money,towers=s.towers.length
+    await page.keyboard.press('Shift+Digit5')
+    await until(async()=>(await hint()).includes('射程'))
+    assert(s.money>=money&&s.towers.length===towers,'range preview must not build')
+    await drawFrames(3)
+    log('range preview',{slot:5,money,towers,hint:await hint()})
+    await screenshot('range-preview')
+    await page.keyboard.press('Escape')
+    await until(async()=>!(await hint()).includes('射程'))
+    log('range preview cancelled',{hint:await hint()})
+    // Reduced motion: the toolbar switch stores the choice, and it survives a reload.
+    await action('#motion-toggle')
+    assert.equal(await page.evaluate(()=>localStorage.motion),'low')
+    await drawFrames(3)
+    await screenshot('motion-low')
+    // With motion reduced a camera switch lands in its new place on the next frame, with no easing.
+    // Pad 0 as a fraction of the canvas, so a layout change does not look like camera movement.
+    const padFraction=()=>page.evaluate(()=>{
+     const p=window.__stationProjectPad(0),r=document.querySelector('canvas').getBoundingClientRect()
+     return {x:p.x/r.width,y:p.y/r.height}
+    })
+    const near=(a,b,tol)=>Math.abs(a.x-b.x)<tol&&Math.abs(a.y-b.y)<tol
+    const tactical=await padFraction()
+    await action('[data-cam="top"]')
+    await drawFrames(1)
+    const quick=await padFraction()
+    await drawFrames(3)
+    const settled=await padFraction()
+    assert(!near(quick,tactical,0.02),'top camera did not move the view')
+    assert(near(quick,settled,0.01),'camera eased instead of jumping: '+JSON.stringify({tactical,quick,settled}))
+    log('camera jumped in one frame',{tactical,quick,settled})
+    await action('[data-cam="tactical"]')
+    s=undefined
+    await page.reload({timeout:30000})
+    await wait(()=>s?.phase==='playing',T(15000))
+    assert.equal(await page.evaluate(()=>localStorage.motion),'low')
+    assert.equal((await page.locator('#motion-toggle').innerText()).trim(),'動態 關')
+    await action('#motion-toggle')
+    assert.equal(await page.evaluate(()=>localStorage.motion),'full')
+    log('motion switch kept across reload')
+  }
   if(mobile)await action('#skip')
   else await build(0,'gun')
   await wait(()=>s.last)
@@ -210,55 +262,6 @@ async function run(mobile){
    await wait(()=>s.money>=70,T(16000))
    await build(2,'slow')
    await screenshot('play')
-   // Shift+5 previews the range of the picked type on an empty pad: no money spent, no tower added, hint says so.
-   const hint=()=>page.locator('#hint').innerText()
-   const until=async(fn,ms=T(5000))=>{
-    const end=Date.now()+ms
-    while(!(await fn())){
-     if(Date.now()>end)throw Error('Timeout hint '+await hint())
-     await page.waitForTimeout(50)
-    }
-   }
-   const money=s.money,towers=s.towers.length
-   await page.keyboard.press('Shift+Digit5')
-   await until(async()=>(await hint()).includes('射程'))
-   assert(s.money>=money&&s.towers.length===towers,'range preview must not build')
-   await drawFrames(3)
-   log('range preview',{slot:5,money,towers,hint:await hint()})
-   await screenshot('range-preview')
-   await page.keyboard.press('Escape')
-   await until(async()=>!(await hint()).includes('射程'))
-   log('range preview cancelled',{hint:await hint()})
-   // Reduced motion: the toolbar switch stores the choice, and it survives a reload.
-   await action('#motion-toggle')
-   assert.equal(await page.evaluate(()=>localStorage.motion),'low')
-   await drawFrames(3)
-   await screenshot('motion-low')
-   // With motion reduced a camera switch lands in its new place on the next frame, with no easing.
-   // Pad 0 as a fraction of the canvas, so a layout change does not look like camera movement.
-   const padFraction=()=>page.evaluate(()=>{
-    const p=window.__stationProjectPad(0),r=document.querySelector('canvas').getBoundingClientRect()
-    return {x:p.x/r.width,y:p.y/r.height}
-   })
-   const near=(a,b,tol)=>Math.abs(a.x-b.x)<tol&&Math.abs(a.y-b.y)<tol
-   const tactical=await padFraction()
-   await action('[data-cam="top"]')
-   await drawFrames(1)
-   const quick=await padFraction()
-   await drawFrames(3)
-   const settled=await padFraction()
-   assert(!near(quick,tactical,0.02),'top camera did not move the view')
-   assert(near(quick,settled,0.01),'camera eased instead of jumping: '+JSON.stringify({tactical,quick,settled}))
-   log('camera jumped in one frame',{tactical,quick,settled})
-   await action('[data-cam="tactical"]')
-   s=undefined
-   await page.reload({timeout:30000})
-   await wait(()=>s?.phase==='playing',T(15000))
-   assert.equal(await page.evaluate(()=>localStorage.motion),'low')
-   assert.equal((await page.locator('#motion-toggle').innerText()).trim(),'動態 關')
-   await action('#motion-toggle')
-   assert.equal(await page.evaluate(()=>localStorage.motion),'full')
-   log('motion switch kept across reload')
    for(const level of [2,3])for(const slot of [0,1,2]){
     await wait(()=>s.money>=60*(level-1),T(30000))
     await pad(slot)

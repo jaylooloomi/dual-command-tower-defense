@@ -471,34 +471,29 @@ export function mount(
   rafId = requestAnimationFrame(animate)
 
   // --- SHADER WARM-UP ---
-  // three.js links a shader program the first time a material needs it, and that frame stalls. Compile every kind of
-  // object that can appear later, one part per step, yielding to the browser between steps so the start panel paints.
-  const warmParts = [towers.warmup(), enemies.warmup(), vfx.warmup()]
+  // three.js links a shader program the first time a material needs it, and that frame stalls. Build one of every
+  // effect that can appear later and compile them now. renderer.compile() walks the whole scene, hidden objects
+  // included, so the warm group can stay hidden.
   const warmRoot = new THREE.Group()
   warmRoot.visible = false
-  warmRoot.add(...warmParts)
+  warmRoot.add(towers.warmup(), enemies.warmup(), vfx.warmup())
   scene.add(warmRoot)
-  // Kept hidden in the scene instead of removed and disposed: three.js frees a program when its last material goes,
+  // Kept in the scene instead of removed and disposed: three.js frees a program when its last material goes,
   // so disposing the warm-up materials would make the first real use link the program again.
   let resolveReady!: () => void
   const ready = new Promise<void>((resolve) => (resolveReady = resolve))
   const yieldToBrowser = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
   async function warmShaders() {
-    // Let the start panel paint before the first compile step.
+    // Let the start panel paint before the first compile.
     await yieldToBrowser()
     // With bloom on, the scene is drawn into the composer's buffer, which links different programs, so both variants
     // are warmed: the one in use first, then the other one for a later bloom toggle.
     for (const useBloom of bloomEnabled ? [true, false] : [false, true]) {
-      for (const part of warmParts) {
-        if (disposed) return resolveReady()
-        for (const p of warmParts) p.visible = p === part
-        warmRoot.visible = true
-        renderer.setRenderTarget(useBloom ? composer.readBuffer : null)
-        renderer.compile(scene, camera)
-        renderer.setRenderTarget(null)
-        warmRoot.visible = false
-        await yieldToBrowser()
-      }
+      if (disposed) return resolveReady()
+      renderer.setRenderTarget(useBloom ? composer.readBuffer : null)
+      renderer.compile(scene, camera)
+      renderer.setRenderTarget(null)
+      await yieldToBrowser()
       // One real frame per variant: the bloom and output passes and the shadow maps link on their first render.
       if (disposed) return resolveReady()
       if (useBloom) composer.render()

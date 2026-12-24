@@ -1188,7 +1188,8 @@ html.calm #plan-bar {
     height: 26px;
   }
   #bloom-toggle,
-  #motion-toggle {
+  #motion-toggle,
+  .briefing-pills {
     display: none;
   }
   .stage-overlay {

@@ -66,7 +66,8 @@ const tower = (slot: number, type: string, level: number, shot = 0, hit?: { x: n
 
 async function run() {
   const started = performance.now()
-  await station.ready
+  // If warm-up never finishes, carry on anyway: the steps below then report every compile they trigger.
+  await Promise.race([station.ready, new Promise((resolve) => setTimeout(resolve, 90000))])
   const warmMs = Math.round(performance.now() - started)
   const warmLinks = links
 
