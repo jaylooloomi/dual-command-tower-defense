@@ -359,13 +359,13 @@ export function mount(
     prevPhase = s.phase ?? prevPhase
 
     // Sync Enemies first so towers can aim at updated enemy world positions
-    enemies.sync(s.enemies || [], s.tick || 0, s.wave || 1, {
-      onKill: (pos, isHeavy) => {
-        vfx.spawnExplosion(pos, isHeavy, triggerShake)
+    enemies.sync(s.enemies || [], s.tick || 0, {
+      onKill: (pos, isHeavy, isBoss) => {
+        vfx.spawnExplosion(pos, isHeavy, triggerShake, isBoss ? 1.35 : 1)
         audio.playKill(isHeavy)
       },
-      onHit: (pos) => {
-        vfx.spawnHitSparks(pos)
+      onHit: (pos, isBoss) => {
+        vfx.spawnHitSparks(pos, 0xffdf99, isBoss ? 1.35 : 1)
       },
     })
 
@@ -437,7 +437,7 @@ export function mount(
       lowerReleased,
       manual: !!s.manual,
     })
-    enemies.update(elapsed, dt, camera)
+    enemies.update(elapsed, dt, camera, canvas.clientHeight || initH)
     towers.update(elapsed, dt)
     vfx.update(elapsed, dt)
 

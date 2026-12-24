@@ -227,6 +227,11 @@ async function run(mobile){
    assert(sizes.width<=390)
    await action('#take');await wait(()=>s.manual&&!s.plan)
    log('takeover')
+   // Focus-armor button sits in the manual panel: press it while taken over, check the event, then press again to return to front focus.
+   await clickUntil('focus armor',()=>action('#priority'),()=>action('#priority'),()=>s.priority==='strong'&&s.events.some(e=>e.text.includes('優先重甲')))
+   log('focus armor',{priority:s.priority,event:'優先重甲'})
+   await clickUntil('focus front',()=>action('#priority'),()=>action('#priority'),()=>s.priority==='first'&&s.events.some(e=>e.text.includes('優先前排')))
+   log('focus front',{priority:s.priority,event:'優先前排'})
    await action('#take');await wait(()=>!s.manual&&s.plan)
    log('restored')
    const room=s.roomId,before=s.tick
@@ -300,6 +305,13 @@ async function run(mobile){
    await wait(()=>s.money>=70,T(16000))
    await build(2,'slow')
    await screenshot('play')
+   // Wave 3 armor shot runs beside the upgrades, so the upgrade timing stays as it was.
+   const wave3Shot=(async()=>{
+    await wait(()=>s.wave>=3&&s.enemies.some(e=>e.heavy),T(240000))
+    await drawFrames(4)
+    await screenshot('wave3')
+    log('armor on field',{heavy:s.enemies.filter(e=>e.heavy).length})
+   })().catch(e=>e)
    // Hold Upgrade on tower 1, press 2 (selects tower 2) and release: no tower may be upgraded.
    await wait(()=>s.money>=60,T(30000))
    await pad(0)
@@ -324,6 +336,17 @@ async function run(mobile){
     await clickUntil('upgrade '+slot+' lv'+level,held?()=>holdWhileRedrawing('#upgrade'):()=>action('#upgrade'),()=>action('#upgrade'),done)
     log('upgrade',{slot,level,held})
    }
+   const shot3=await wave3Shot
+   if(shot3 instanceof Error)throw shot3
+   // The icebreaker is the last enemy of wave 5 and is on the field for about 14 to 20 s, so shoot it as soon as it appears.
+   await wait(()=>s.wave===5&&s.enemies.some(e=>e.boss),T(240000))
+   await drawFrames(4)
+   await screenshot('wave5')
+   log('icebreaker on field',{boss:s.enemies.filter(e=>e.boss).length})
+   await page.setViewportSize({width:390,height:844})
+   await drawFrames(4)
+   await screenshot('wave5-390')
+   await page.setViewportSize(viewport)
    await wait(()=>s.phase!=='playing',180000)
    await screenshot('end')
    log('settlement',{phase:s.phase,hp:s.hp,kills:s.kills,seconds:s.tick/20})

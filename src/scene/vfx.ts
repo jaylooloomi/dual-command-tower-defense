@@ -60,8 +60,8 @@ interface DelayedPulse {
 export interface VfxHandle {
   group: THREE.Group
   spawnTowerShot: (type: TowerType, from: THREE.Vector3, to: THREE.Vector3, onShake?: (amt: number) => void) => void
-  spawnExplosion: (pos: THREE.Vector3, isHeavy: boolean, onShake?: (amt: number) => void) => void
-  spawnHitSparks: (pos: THREE.Vector3, color?: number) => void
+  spawnExplosion: (pos: THREE.Vector3, isHeavy: boolean, onShake?: (amt: number) => void, scale?: number) => void
+  spawnHitSparks: (pos: THREE.Vector3, color?: number, scale?: number) => void
   spawnBuildEffect: (pos: THREE.Vector3, upgraded: boolean, color: number) => void
   spawnEmpPulse: (lane: 'upper' | 'lower', onShake?: (amt: number) => void) => void
   spawnPowerSurge: (lane: 'upper' | 'lower') => void
@@ -354,15 +354,15 @@ export function createVfxSystem(textures: ProceduralTextures, map: SceneMap): Vf
         })
       }
     },
-    spawnHitSparks(pos, color = 0xffdf99) {
-      addParticleBurst(pos, color, 4, 6.5, 0.26, 20, false, 0.55)
+    spawnHitSparks(pos, color = 0xffdf99, scale = 1) {
+      addParticleBurst(pos, color, 4, 6.5 * scale, 0.26, 20, false, 0.55 * scale)
     },
-    spawnExplosion(pos, isHeavy, onShake) {
+    spawnExplosion(pos, isHeavy, onShake, scale = 1) {
       const groundPos = new THREE.Vector3(pos.x, ROAD_Y + 0.2, pos.z)
-      addRingWave(groundPos, isHeavy ? 0xff9238 : 0xff5a48, 0.5, isHeavy ? 6.2 : 3.8, 0.44)
-      addRingWave(pos, isHeavy ? 0xff7030 : 0xff4638, 0.4, isHeavy ? 3.5 : 2.1, 0.32, 0, true)
-      addParticleBurst(pos, 0xff6238, isHeavy ? 18 : 11, isHeavy ? 13 : 9.5, 0.65, 22, false, isHeavy ? 1.35 : 0.95)
-      addParticleBurst(pos, 0xffe6a3, isHeavy ? 10 : 6, 8, 0.45, 16, true, 0.85)
+      addRingWave(groundPos, isHeavy ? 0xff9238 : 0xff5a48, 0.5, (isHeavy ? 6.2 : 3.8) * scale, 0.44)
+      addRingWave(pos, isHeavy ? 0xff7030 : 0xff4638, 0.4, (isHeavy ? 3.5 : 2.1) * scale, 0.32, 0, true)
+      addParticleBurst(pos, 0xff6238, isHeavy ? 18 : 11, (isHeavy ? 13 : 9.5) * scale, 0.65, 22, false, (isHeavy ? 1.35 : 0.95) * scale)
+      addParticleBurst(pos, 0xffe6a3, isHeavy ? 10 : 6, 8 * scale, 0.45, 16, true, 0.85 * scale)
       triggerFlash(pos, 0xff6b38, isHeavy ? 60 : 38)
       spawnFloatingLabel(pos, '+5 ⬡', '#62ffe4')
       if (isHeavy) onShake?.(0.45)

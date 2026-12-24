@@ -91,18 +91,21 @@ test('role, replay, duplicate, stale plan, invalid size, takeover',()=>{
  assert.notEqual(room.s.roomId,s.roomId)
  assert(!agent(gate()))
 })
-test('five-wave win and balance',()=>{
- const {s,human,advance}=fixture()
- human('build',{slot:0,tower:'gun'})
- human('build',{slot:1,tower:'blast'})
+// Both maps share one balance check. Ridge towers go on the lower-lane pads in reverse order (2, 1, 0), which is the placement that wins there.
+for(const ridge of [false,true])test('five-wave win and balance on '+(ridge?'暮光裂谷':'極地中繼站'),()=>{
+ const {s,human,advance}=fixture(ridge)
+ const [first,second,third]=ridge?[2,1,0]:[0,1,2]
+ human('build',{slot:first,tower:'gun'})
+ human('build',{slot:second,tower:'blast'})
  for(let i=0;i<12000&&s.phase==='playing';i++){
-  if(!s.towers[2]&&s.money>=70)human('build',{slot:2,tower:'slow'})
+  if(!s.towers[2]&&s.money>=70)human('build',{slot:third,tower:'slow'})
   const tower=s.towers.find(t=>t.level===1)??s.towers.find(t=>t.level===2)
   if(tower&&s.money>=tower.level*60)human('upgrade',{slot:tower.slot})
   advance(1)
  }
- console.log({wave:s.wave,seconds:s.tick/20,kills:s.kills,hp:s.hp})
+ console.log({ridge,wave:s.wave,seconds:s.tick/20,kills:s.kills,hp:s.hp})
  assert.equal(s.phase,'won')
+ assert.equal(s.wave,5)
  assert(s.tick>=6000&&s.tick<=9600)
 })
 test('rapid player orders share a batch, but not a new release or change of control',()=>{
@@ -149,6 +152,39 @@ test('manual release ends guided waiting, retry retains configured delay',()=>{
  send('retry')
  assert.equal(room.s.deadlineTick,600)
 })
+test('pulse duration survives slow hit and damaged armor takes priority',()=>{
+ const {s,human,advance}=fixture()
+ human('build',{slot:0,tower:'slow'})
+ s.enemies=[
+  {id:1,lane:'lower',hp:145,max:145,p:.34,slow:0},
+  {id:2,heavy:true,lane:'lower',hp:100,max:217.5,p:.29,slow:0}
+ ]
+ human('cast_skill',{lane:'lower'})
+ human('set_priority',{priority:'strong'})
+ advance(1)
+ assert.equal(s.towers[0].target,2)
+ assert.equal(s.enemies[1].slow,90)
+ human('set_priority',{priority:'first'})
+ advance(15)
+ assert.equal(s.towers[0].target,1)
+})
+test('armor priority follows class then progress even if HP scaling changes',()=>{
+ const {s,human,advance}=fixture()
+ human('build',{slot:0,tower:'gun'})
+ human('set_priority',{priority:'strong'})
+ const base={lane:'lower' as const,hp:200,max:200,slow:0}
+ s.enemies=[
+  {...base,id:1,p:.35,max:999},
+  {...base,id:2,p:.30,heavy:true,max:400},
+  {...base,id:3,p:.32,heavy:true},
+  {...base,id:4,p:.28,boss:true}
+ ]
+ advance(1)
+ assert.equal(s.towers[0].target,4)
+ s.enemies.pop()
+ advance(10)
+ assert.equal(s.towers[0].target,3)
+})
 test('slow hit preserves a longer pulse, then extends it when the tower lasts longer',()=>{
  const {s,human,advance}=fixture()
  human('build',{slot:0,tower:'slow'})
@@ -165,7 +201,7 @@ test('slow hit preserves a longer pulse, then extends it when the tower lasts lo
  assert.equal(s.towers[0].shot,530)
  assert.equal(s.enemies[0].slow,580)
 })
-import {position,routes,ridge} from './geometry.ts'
+import {pads,position,routes,ridge} from './geometry.ts'
 for(const second of [false,true])for(const lane of ['upper','lower'] as const){
  test('every waypoint '+lane+' ridge='+second,()=>{
   const points=(second?ridge:routes)[lane]
@@ -205,20 +241,6 @@ test('map flag survives retry and replay, and old start messages mean the first 
  const legacy=new Room()
  assert.deepEqual(legacy.command('human',{type:'start',roomId:legacy.s.roomId,commandId:'legacy',basedOnSeq:0,expiresAtTick:20}),{ok:true})
  assert.equal(legacy.s.ridge,false)
-})
-test('rule mode wins five waves on 暮光裂谷 with towers',()=>{
- const {s,human,advance}=fixture(true)
- // Lower-lane pads only: this placement is the one that wins on the ridge route.
- human('build',{slot:2,tower:'gun'})
- human('build',{slot:1,tower:'blast'})
- for(let i=0;i<12000&&s.phase==='playing';i++){
-  if(!s.towers[2]&&s.money>=70)human('build',{slot:0,tower:'slow'})
-  const tower=s.towers.find(t=>t.level===1)??s.towers.find(t=>t.level===2)
-  if(tower&&s.money>=tower.level*60)human('upgrade',{slot:tower.slot})
-  advance(1)
- }
- assert.equal(s.phase,'won')
- assert.equal(s.wave,5)
 })
 // A command built from the room's live state, so it still works after a reset replaced the state object
 const send=(room:Room,role:'human'|'agent',type:string,args={})=>room.command(role,{type,roomId:room.s.roomId,commandId:crypto.randomUUID(),expiresAtTick:room.s.tick+200,basedOnSeq:room.s.seq,...args})
@@ -260,4 +282,60 @@ test('rule mode loses on 暮光裂谷 without towers',()=>{
  const {s,advance}=fixture(true)
  advance(12000)
  assert.equal(s.phase,'lost')
+})
+
+// Targeting checks for wave 5, when the icebreaker arrives. Ranges and cooldowns copy the weapon table in room.ts.
+const RANGE={gun:180,slow:165,blast:145} as Record<string,number>
+const DELAY={gun:10,slow:15,blast:30} as Record<string,number>
+const armorRank=(e:{heavy?:boolean,boss?:boolean})=>e.boss?2:e.heavy?1:0
+function economy(s:{towers:{slot:number,level:number}[],money:number},human:(type:string,args?:object)=>void){
+ if(!s.towers.some(t=>t.slot===2)&&s.money>=70)human('build',{slot:2,tower:'slow'})
+ const tower=s.towers.find(t=>t.level===1)??s.towers.find(t=>t.level===2)
+ if(tower&&s.money>=tower.level*60)human('upgrade',{slot:tower.slot})
+}
+// Plays the normal wave 1 to 4 economy until wave 5 starts. Nothing is placed by hand on the field.
+function reachWaveFive(priority:'first'|'strong'){
+ const {s,human,advance}=fixture(false)
+ human('set_priority',{priority})
+ human('build',{slot:0,tower:'gun'})
+ human('build',{slot:1,tower:'blast'})
+ for(let i=0;i<12000&&s.wave<5&&s.phase==='playing';i++){economy(s,human);advance(1)}
+ assert.equal(s.wave,5)
+ return {s,human,advance}
+}
+// Checks every tower shot against the rule after each tick. A tower that is ready with an enemy in range must fire,
+// and the enemy it picks must be the best one in range by the current priority.
+function checkTargeting(priority:'first'|'strong'){
+ const {s,human,advance}=reachWaveFive(priority)
+ const stats={sawBoss:false,bossTargets:0,plainFires:0}
+ const beats=(o:{p:number,heavy?:boolean,boss?:boolean},c:{p:number,heavy?:boolean,boss?:boolean})=>
+  priority==='first'?o.p>c.p:armorRank(o)>armorRank(c)||(armorRank(o)===armorRank(c)&&o.p>c.p)
+ for(let i=0;i<12000&&s.phase==='playing';i++){
+  economy(s,human)
+  const shots=s.towers.map(t=>t.shot)
+  advance(1)
+  assert.equal(s.priority,priority,'the priority mode must not change by itself')
+  if(s.enemies.some(e=>e.boss))stats.sawBoss=true
+  s.towers.forEach((t,k)=>{
+   const inRange=s.enemies.filter(e=>e.p>=0&&e.hp>0&&Math.hypot(position(e.lane,e.p,s.ridge).x-pads[t.slot].x,position(e.lane,e.p,s.ridge).y-pads[t.slot].y)<=RANGE[t.type])
+   const ready=s.tick-shots[k]>=DELAY[t.type]
+   if(ready&&inRange.length)assert.equal(t.shot,s.tick,'a ready tower with an enemy in range must fire')
+   if(t.shot!==s.tick)return
+   const chosen=s.enemies.find(e=>e.id===t.target)
+   if(!chosen)return // killed or breached on this tick, so the target was already picked
+   assert(!inRange.some(o=>beats(o,chosen)),'a better target was in range')
+   if(priority==='strong'&&armorRank(chosen)>0)stats.bossTargets++
+   if(priority==='strong'&&inRange.every(o=>armorRank(o)===0))stats.plainFires++
+  })
+ }
+ assert.equal(stats.sawBoss,true,'the icebreaker must appear in wave 5')
+ return stats
+}
+test('focus front keeps front-first targeting after the icebreaker arrives',()=>{
+ checkTargeting('first')
+})
+test('focus armor targets armor in range first and keeps firing at plain enemies when no armor is in range',()=>{
+ const stats=checkTargeting('strong')
+ assert(stats.bossTargets>0,'the icebreaker or heavy armor must be targeted when in range')
+ assert(stats.plainFires>0,'towers must keep firing at plain enemies when no armor is in range')
 })
