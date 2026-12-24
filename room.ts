@@ -22,7 +22,8 @@ const laneFor=(i:number):Lane=>i<3?'lower':'upper'
 type Plan={lane:Lane,batchSize:number,executeAtTick:number,waveId:number}
 type Entry={kind:'計畫'|'已執行'|'拒絕'|'通訊',text:string,tick:number,seq:number,event?:string}
 type Tower={slot:number,type:Weapon,level:number,target:number,shot:number,hit?:{x:number,y:number}}
-type Enemy={id:number,lane:Lane,p:number,hp:number,max:number,slow:number}
+type Enemy={heavy?:boolean,boss?:boolean,id:number,lane:Lane,p:number,hp:number,max:number,slow:number}
+const armorRank=(e:Enemy)=>e.boss?2:e.heavy?1:0
 const weapons={
  gun:{cost:60,range:180,damage:11,delay:10,name:'單體塔'},
  slow:{cost:70,range:165,damage:6,delay:15,name:'減速塔'},
@@ -176,8 +177,10 @@ export class Room{
  private release(p:Plan){
   const s=this.s,{lane,batchSize}=p
   for(let i=0;i<batchSize;i++){
-   const id=++this.serial,max=[34,85,145,215,290][s.wave-1]*(s.wave>=3&&id%4===0?1.5:1)
-   s.enemies.push({id,lane,p:-i*.052,hp:max,max,slow:0})
+   const id=++this.serial,heavy=s.wave>=3&&id%4===0,boss=s.wave===5&&s.remaining===i+1
+   const max=[34,85,145,215,290][s.wave-1]*(boss?3:heavy?1.5:1)
+   if(boss)this.emit('通訊','破冰重甲進入戰區，集中火力！')
+   s.enemies.push({id,heavy,boss,lane,p:-i*.052,hp:max,max,slow:0})
   }
   if(this.originalLane&&this.originalLane!==lane&&this.requested===lane&&s.plan===p)s.playerReroutes++
   this.originalLane=undefined
@@ -215,7 +218,7 @@ export class Room{
    const w=weapons[t.type]
    if(s.tick-t.shot<w.delay)continue
    const target=active.filter(a=>a.e.hp>0&&distance(a,pads[t.slot])<=w.range)
-     .sort((a,b)=>s.priority==='first'?b.e.p-a.e.p:b.e.hp-a.e.hp)[0]
+     .sort((a,b)=>s.priority==='first'?b.e.p-a.e.p:armorRank(b.e)-armorRank(a.e)||b.e.p-a.e.p)[0]
    if(!target)continue
    t.shot=s.tick;t.target=target.e.id;t.hit={x:target.x,y:target.y}
    for(const a of active)if(a===target||t.type==='blast'&&distance(a,target)<90){
