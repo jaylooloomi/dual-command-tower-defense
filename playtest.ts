@@ -1,3 +1,8 @@
+// A new session starts when the room changes (lobby, replay, retry make a new room id) or the tick goes backwards.
+export function sameMatch(last: { roomId: string; tick: number } | undefined, s: { roomId: string; tick: number }) {
+  return !!last && last.roomId === s.roomId && s.tick >= last.tick
+}
+
 /**
  * Opt-in local playtest log, enabled only with `?playtest` (or `?playtest=phone` to show the status line).
  * Keeps per-match timing and counts in memory; nothing is sent anywhere, and a download happens only on export.
@@ -17,7 +22,6 @@ export function recorder() {
   let transferred = false
   let current: any
   let previous = 0
-  let id = ''
 
   // Frame times come from requestAnimationFrame while a match runs in a visible tab.
   function frame(now: number) {
@@ -63,14 +67,14 @@ export function recorder() {
       readySeen = true
       return
     }
-    if (s.roomId !== id) {
+    if (!sameMatch(current, s)) {
       const newMatch = readySeen || !!current
-      id = s.roomId
       previous = 0
       save.disabled = false
       current = {
         sampleId: crypto.randomUUID(),
         speed,
+        roomId: s.roomId,
         firstTick: s.tick,
         automated: navigator.webdriver,
         fromStart: newMatch,

@@ -1,4 +1,5 @@
 import { mount, type CameraPreset, type StationController } from './map'
+import { VolumeGesture } from './src/volume-gesture'
 import { stationCopy, stationMaps, type StationId } from './src/scene/maps'
 import type { TowerType } from './src/scene/towers'
 import { audio } from './src/audio'
@@ -545,10 +546,26 @@ document.querySelectorAll<HTMLButtonElement>('[data-map]').forEach((btn) => {
 $('briefing-start').onclick = triggerStart
 $('replay').onclick = triggerReplay
 $('debrief-replay').onclick = triggerReplay
-// Back to the briefing so the other map can be picked; the picker remembers this tab's last choice
+// Back to the briefing on the same connection, so the other map can be picked. The server resets the room to a
+// fresh briefing on this map; the screen state below is cleared to match a first visit.
+function backToBriefing() {
+  selected = null
+  type = 'gun'
+  key = ''
+  previous = ''
+  lastWaveBanner = 0
+  lastDangerTick = -999
+  preview = null
+  clearTimeout(bannerTimer)
+  const banner = $('banner')
+  if (banner) banner.hidden = true
+  sessionStorage.setItem('station-map', mapId)
+}
 $('debrief-switch').onclick = () => {
-  sessionStorage.removeItem('seat')
-  location.reload()
+  audio.unlock()
+  audio.playUiTick()
+  backToBriefing()
+  send('lobby')
 }
 
 $('skip').onclick = () => send('skip')
@@ -618,13 +635,29 @@ volumeSlider.addEventListener('input', () => {
   audio.setVolume(Number(volumeSlider.value))
   syncSfx()
 })
+// Drag and key rules live in src/volume-gesture.ts; this file only forwards the events.
+const volumeGesture = new VolumeGesture(audio)
 // Release remembers a non-zero volume and plays one short test shot (throttled inside the engine)
 volumeSlider.addEventListener('change', () => {
-  audio.commitVolume()
+  volumeGesture.changed()
   audio.preview()
 })
-// After a mouse or touch drag, drop focus so 1–8 and Q/W/E shortcuts work again
-volumeSlider.addEventListener('pointerup', () => volumeSlider.blur())
+volumeSlider.addEventListener('pointerdown', (e) => volumeGesture.pointerDown(e.pointerId))
+volumeSlider.addEventListener('pointerup', (e) => {
+  volumeGesture.pointerUp(e.pointerId)
+  volumeSlider.blur()
+})
+// A cancelled drag (for example a system gesture took the pointer) goes back to the volume it started from
+volumeSlider.addEventListener('pointercancel', (e) => {
+  volumeGesture.pointerCancel(e.pointerId)
+  syncSfx()
+  volumeSlider.blur()
+})
+for (const key of ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown'])
+  volumeSlider.addEventListener('keydown', (e) => {
+    if (e.key === key) volumeGesture.keyDown()
+  })
+volumeSlider.addEventListener('blur', () => volumeGesture.blur())
 syncSfx()
 
 $('bloom-toggle').onclick = () => {
@@ -682,16 +715,20 @@ function handOver() {
 }
 $('handover-new').onclick = () => location.reload()
 
-// WebSocket session connection with auto-resume
+// WebSocket session connection with auto-resume.
+// seatGeneration lives only in memory: a reload starts without it, so the server treats the reload as a takeover,
+// while an automatic reconnect in the same page sends it back and resumes the seat.
+let seatGeneration: number | undefined
 function connect() {
   const proto = location.protocol === 'https:' ? 'wss://' : 'ws://'
   ws = new WebSocket(proto + location.host + '/play')
-  ws.onopen = () => ws.send(JSON.stringify({ resume: sessionStorage.seat }))
+  ws.onopen = () => ws.send(JSON.stringify({ resume: sessionStorage.seat, generation: seatGeneration }))
   ws.onmessage = (e) => {
     const v = JSON.parse(e.data)
     if (v.key) {
       sessionStorage.seat = v.key
       playSpeed = v.speed ?? playSpeed
+      seatGeneration = v.generation
       set('net', '● 已連線')
       return
     }

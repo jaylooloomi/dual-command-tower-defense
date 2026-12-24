@@ -72,6 +72,7 @@ export interface VfxHandle {
   /** One of every effect material, for shader warm-up before the first shot. */
   warmup: () => THREE.Group
   update: (time: number, dt: number) => void
+  dispose: () => void
 }
 
 export function createVfxSystem(textures: ProceduralTextures, map: SceneMap): VfxHandle {
@@ -321,6 +322,11 @@ export function createVfxSystem(textures: ProceduralTextures, map: SceneMap): Vf
   return {
     group,
     spawnFloatingLabel,
+    dispose() {
+      // Expired labels are no longer in the scene, so their cached textures are released here.
+      for (const tex of labelTexCache.values()) tex.dispose()
+      labelTexCache.clear()
+    },
     spawnTowerShot(type, from, to, onShake) {
       if (type === 'gun') {
         // High-energy cyan railgun beam + white core + muzzle flash + target sparks

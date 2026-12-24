@@ -88,8 +88,9 @@ export function mount(
   scene.fog = new THREE.FogExp2(palette.fog.color, palette.fog.density)
 
   // Procedural HDR Arctic Sky Environment Reflections
-  const envMap = createArcticEnvironment(renderer, palette)
-  scene.environment = envMap
+  // The PMREM output is a render target; keep the target so dispose() can release it, not just its texture.
+  const envTarget = createArcticEnvironment(renderer, palette)
+  scene.environment = envTarget.texture
 
   // Camera
   const camera = new THREE.PerspectiveCamera(38, initW / initH, 1.0, 420)
@@ -574,7 +575,10 @@ export function mount(
         }
       })
       textures.dispose()
-      envMap.dispose()
+      sunLight.shadow.dispose()
+      vfx.dispose()
+      envTarget.dispose()
+      outputPass.dispose()
       bloomPass.dispose()
       composer.dispose()
       renderer.renderLists.dispose()
