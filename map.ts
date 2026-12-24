@@ -437,7 +437,7 @@ export function mount(
       lowerReleased,
       manual: !!s.manual,
     })
-    enemies.update(elapsed, dt, camera)
+    enemies.update(elapsed, dt, camera, canvas.clientHeight || initH)
     towers.update(elapsed, dt)
     vfx.update(elapsed, dt)
 
