@@ -1,4 +1,4 @@
-# Temporary: repeats the candidate browser test setup. Never merged.
+# Temporary: proves the held-button check catches the lost click. Never merged.
 name: lab
 on:
   push:
@@ -7,13 +7,12 @@ permissions:
   contents: read
 jobs:
   lab:
-    name: ${{ matrix.os }} gap${{ matrix.gap }} try${{ matrix.try }}
+    name: ${{ matrix.os }} ${{ matrix.fix }}
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
-        gap: [5000]
-        try: [1, 2, 3, 4, 5]
+        fix: [with-fix, without-fix]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 14
     steps:
@@ -21,17 +20,19 @@ jobs:
       - uses: actions/setup-node@v4
         with: {node-version: 24, cache: npm}
       - run: npm ci
+      - if: matrix.fix == 'without-fix'
+        run: node -e "const fs=require('fs');const s=fs.readFileSync('main.ts','utf8');if(!s.includes(' && !dockPressed'))throw 1;fs.writeFileSync('main.ts',s.replace(' && !dockPressed',''))"
       - run: npx tsc
       - if: runner.os == 'Linux'
         run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
         env:
           LAB_ARGS: '--use-angle=swiftshader-webgl --enable-unsafe-swiftshader'
-          LAB_GAP: ${{ matrix.gap }}
+          LAB_GAP: 5000
           LAB_SPEED: 1
           LAB_PRIO: 10
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: lab-${{ matrix.os }}-gap${{ matrix.gap }}-${{ matrix.try }}
+          name: lab-${{ matrix.os }}-${{ matrix.fix }}
           path: test-results/

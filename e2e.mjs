@@ -98,6 +98,14 @@ async function run(mobile){
   await clickUntil(async()=>{await action('#'+type);await pad(i)},()=>s.towers.some(t=>t.slot===i&&t.type===type))
   log('build',{slot:i,type})
  }
+ // Hold the button down while a new game state redraws the page, then let go. The click must still count.
+ const holdWhileRedrawing=async sel=>{
+  const box=await page.locator(sel).boundingBox()
+  await page.mouse.move(box.x+box.width/2,box.y+box.height/2)
+  await page.mouse.down()
+  await page.evaluate(state=>window.testSocket.onmessage({data:JSON.stringify(state)}),{...s,power:s.power==='upper'?'lower':'upper'})
+  await page.mouse.up()
+ }
  const screenshot=async id=>page.screenshot({path:evidence+'/'+name+'-'+id+'.png'})
  const cdp=await browser.newBrowserCDPSession(),cpu=async()=>(await cdp.send('SystemInfo.getProcessInfo')).processInfo
  const priorities=async()=>{const o={test:os.getPriority()};for(const p of await cpu())try{o[p.type]=os.getPriority(p.id)}catch(e){o[p.type]=e.code}return JSON.stringify(o)}
@@ -173,7 +181,9 @@ async function run(mobile){
    await screenshot('play')
    for(const level of [2,3])for(const slot of [0,1,2]){
     await wait(()=>s.money>=60*(level-1),T(30000))
-    await clickUntil(async again=>{if(!again)await pad(slot);await action('#upgrade')},()=>s.towers.some(t=>t.slot===slot&&t.level===level))
+    const first=level===2&&slot===0
+    await clickUntil(async again=>{if(!again)await pad(slot);if(first){await page.locator('#upgrade').waitFor();await holdWhileRedrawing('#upgrade')}else await action('#upgrade')},()=>s.towers.some(t=>t.slot===slot&&t.level===level))
+    if(first)log('a held button survives a redraw')
     log('upgrade',{slot,level})
    }
    await wait(()=>s.phase!=='playing',180000)
