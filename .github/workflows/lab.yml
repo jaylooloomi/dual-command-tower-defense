@@ -1,4 +1,4 @@
-# Temporary: tests whether the browser's drawing process starves the game server on Windows. Never merged.
+# Temporary: repeats the candidate browser test setup. Never merged.
 name: lab
 on:
   push:
@@ -7,18 +7,13 @@ permissions:
   contents: read
 jobs:
   lab:
-    name: ${{ matrix.os }} ${{ matrix.setup.name }}
+    name: ${{ matrix.os }} gap${{ matrix.gap }} try${{ matrix.try }}
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
-        setup:
-          - {name: as-pushed+low, args: '--use-angle=swiftshader --enable-unsafe-swiftshader', gap: 1500, speed: 1, prio: '10'}
-          - {name: page-on-cpu+gap1500+low, args: '--use-angle=swiftshader-webgl --enable-unsafe-swiftshader', gap: 1500, speed: 1, prio: '10'}
-          - {name: page-on-cpu+gap1500+low+x3, args: '--use-angle=swiftshader-webgl --enable-unsafe-swiftshader', gap: 1500, speed: 3, prio: '10'}
-          - {name: page-on-cpu+low, args: '--use-angle=swiftshader-webgl --enable-unsafe-swiftshader', gap: 0, speed: 1, prio: '10'}
-          - {name: page-on-cpu+gap5000, args: '--use-angle=swiftshader-webgl --enable-unsafe-swiftshader', gap: 5000, speed: 1, prio: ''}
-          - {name: page-on-cpu+gap5000+low, args: '--use-angle=swiftshader-webgl --enable-unsafe-swiftshader', gap: 5000, speed: 1, prio: '10'}
+        gap: [5000]
+        try: [1, 2, 3, 4, 5]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 14
     steps:
@@ -26,16 +21,17 @@ jobs:
       - uses: actions/setup-node@v4
         with: {node-version: 24, cache: npm}
       - run: npm ci
+      - run: npx tsc
       - if: runner.os == 'Linux'
         run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
         env:
-          LAB_ARGS: ${{ matrix.setup.args }}
-          LAB_GAP: ${{ matrix.setup.gap }}
-          LAB_SPEED: ${{ matrix.setup.speed }}
-          LAB_PRIO: ${{ matrix.setup.prio }}
+          LAB_ARGS: '--use-angle=swiftshader-webgl --enable-unsafe-swiftshader'
+          LAB_GAP: ${{ matrix.gap }}
+          LAB_SPEED: 1
+          LAB_PRIO: 10
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: lab-${{ matrix.os }}-${{ matrix.setup.name }}
+          name: lab-${{ matrix.os }}-gap${{ matrix.gap }}-${{ matrix.try }}
           path: test-results/

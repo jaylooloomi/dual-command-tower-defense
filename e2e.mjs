@@ -83,16 +83,26 @@ async function run(mobile){
   const box=await page.locator('canvas').boundingBox()
   await action('canvas',{position:{x:box.width*pads[i].x/1000,y:box.height*pads[i].y/640}})
  }
+ // A click can reach the game too late on a slow machine. The game then refuses it, and a player would click again.
+ const clickUntil=async(click,done)=>{
+  for(let again=0;;again++){
+   const seq=s.seq,refused=()=>s.events.find(e=>e.seq>seq&&e.kind==='拒絕'&&/過期|局面已更新/.test(e.text))
+   await click(again)
+   await wait(()=>done()||refused())
+   if(done())return
+   if(!slow||again===3)throw Error('The game refused the click: '+refused().text)
+   log('LATE click, trying again',{refused:refused().text})
+  }
+ }
  const build=async(i,type)=>{
-  await action('#'+type);await pad(i)
-  await wait(()=>s.towers.some(t=>t.slot===i&&t.type===type))
+  await clickUntil(async()=>{await action('#'+type);await pad(i)},()=>s.towers.some(t=>t.slot===i&&t.type===type))
   log('build',{slot:i,type})
  }
  const screenshot=async id=>page.screenshot({path:evidence+'/'+name+'-'+id+'.png'})
  const cdp=await browser.newBrowserCDPSession(),cpu=async()=>(await cdp.send('SystemInfo.getProcessInfo')).processInfo
  const priorities=async()=>{const o={test:os.getPriority()};for(const p of await cpu())try{o[p.type]=os.getPriority(p.id)}catch(e){o[p.type]=e.code}return JSON.stringify(o)}
  console.log('LAB priority before',name,await priorities())
- if(process.env.LAB_PRIO){for(const p of await cpu())if(p.type==='GPU')os.setPriority(p.id,+process.env.LAB_PRIO);console.log('LAB priority after',name,await priorities())}
+ if(process.env.LAB_PRIO&&process.platform==='win32'){for(const p of await cpu())if(p.type==='GPU')os.setPriority(p.id,+process.env.LAB_PRIO);console.log('LAB priority after',name,await priorities())}
  let c0,t0,tick0
  const lab=async()=>{if(!c0)return;const c1=await cpu(),sec=(Date.now()-t0)/1000,use={};for(const p of c1){const q=c0.find(x=>x.id===p.id);use[p.type]=+((use[p.type]||0)+(p.cpuTime-(q?.cpuTime||0))/sec).toFixed(2)}
   console.log('LAB',name,JSON.stringify({seconds:Math.round(sec),ticksPerSecond:+((s.tick-tick0)/sec).toFixed(1),framesPerSecond:+(await page.evaluate(()=>window.labFrames).catch(()=>NaN)/sec).toFixed(2),coresUsed:use}))}
@@ -163,8 +173,7 @@ async function run(mobile){
    await screenshot('play')
    for(const level of [2,3])for(const slot of [0,1,2]){
     await wait(()=>s.money>=60*(level-1),T(30000))
-    await pad(slot);await action('#upgrade')
-    await wait(()=>s.towers.some(t=>t.slot===slot&&t.level===level))
+    await clickUntil(async again=>{if(!again)await pad(slot);await action('#upgrade')},()=>s.towers.some(t=>t.slot===slot&&t.level===level))
     log('upgrade',{slot,level})
    }
    await wait(()=>s.phase!=='playing',180000)

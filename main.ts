@@ -102,6 +102,11 @@ function pad(id: number) {
   draw()
 }
 
+// Redrawing the dock between press and release would swallow the click, so wait until the button is released.
+let dockPressed = false
+$('weapons').addEventListener('pointerdown', () => { dockPressed = true })
+for (const type of ['pointerup', 'pointercancel']) window.addEventListener(type, () => { dockPressed = false })
+
 const station = mount($('map'), pad)
 
 // Keyboard tactical shortcuts: 1-8 pads, Q/W/E weapon select, U upgrade, P power, F pulse, C cycle cam, R reset cam, M mute
@@ -326,7 +331,7 @@ function draw() {
   const upgAfford = t && t.level < 3 && s.money >= 60 * t.level ? '1' : '0'
   const k = [type, t?.slot, t?.level, affordMask, upgAfford, s.power].join('|')
 
-  if (k !== key) {
+  if (k !== key && !dockPressed) {
     key = k
     if (t) {
       const spec = WEAPON_SPECS[t.type as TowerType]
