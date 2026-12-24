@@ -266,6 +266,18 @@ h1 small {
   gap: 2px;
 }
 
+.volume-slider {
+  flex: 0 1 96px;
+  min-width: 48px;
+  width: 96px;
+  height: 27px;
+  margin: 0;
+  padding: 0 4px;
+  accent-color: var(--cyan);
+  cursor: pointer;
+  background: transparent;
+}
+
 .tool-btn {
   height: 27px;
   padding: 0 9px;
@@ -1096,6 +1108,11 @@ button:disabled {
   .tool-btn {
     padding: 0 6px;
     font-size: 11px;
+    height: 26px;
+  }
+  .volume-slider {
+    flex-basis: 64px;
+    width: 64px;
     height: 26px;
   }
   #bloom-toggle {

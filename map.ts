@@ -312,6 +312,9 @@ export function mount(
     const s = latestState
     if (!s) return
 
+    // Shots, EMP pulses and core damage sound from the snapshot diff; redraws of the same snapshot stay silent
+    audio.onSnapshot(s)
+
     // Detect fresh room / replay reset
     if (s.roomId && s.roomId !== prevRoomId) {
       prevRoomId = s.roomId
@@ -327,7 +330,6 @@ export function mount(
       const pulseEvent = (s.events || []).find((e: any) => e.text?.includes('脈衝'))
       const lane: 'upper' | 'lower' = pulseEvent?.text?.includes('上路') ? 'upper' : 'lower'
       vfx.spawnEmpPulse(lane, triggerShake)
-      audio.playEmpPulse()
     }
     prevSkillReady = s.skillReady ?? 0
 
@@ -342,7 +344,6 @@ export function mount(
     if (typeof s.hp === 'number' && s.hp < prevHp) {
       structures.triggerCoreDamage()
       vfx.spawnCoreBreach(triggerShake)
-      audio.playAlarm()
     }
     prevHp = s.hp ?? prevHp
 
@@ -384,7 +385,6 @@ export function mount(
       },
       (shot) => {
         vfx.spawnTowerShot(shot.type, shot.from, shot.to, triggerShake)
-        audio.playShot(shot.type)
       },
       (built) => {
         vfx.spawnBuildEffect(built.pos, built.upgraded, TOWER_COLORS[built.type])
