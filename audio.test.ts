@@ -263,3 +263,15 @@ test('muting silences the wind bed, which runs through the master gain',()=>{
  assert.equal(master.gain.value,0)
  assert.equal(engine.outputLevel(),0)
 })
+
+test('a drag that ends without a change event still leaves a restorable volume once the next drag starts',()=>{
+ const {engine}=makeEngine()
+ engine.setVolume(100)
+ engine.commitVolume()
+ engine.setVolume(20)
+ // no change event (drag cancelled); the next pointerdown commits the volume current at that moment
+ engine.commitVolume()
+ engine.setVolume(0)
+ assert.equal(engine.toggle(),true)
+ assert.equal(engine.volume(),20)
+})

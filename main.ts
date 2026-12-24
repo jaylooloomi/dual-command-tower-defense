@@ -513,8 +513,10 @@ volumeSlider.addEventListener('change', () => {
   audio.commitVolume()
   audio.preview()
 })
-// After a mouse or touch drag, drop focus so 1–8 and Q/W/E shortcuts work again
-volumeSlider.addEventListener('pointerup', () => volumeSlider.blur())
+// Before each drag, remember the volume it starts from, in case the drag ends without a change event (e.g. a system gesture takes the pointer)
+volumeSlider.addEventListener('pointerdown', () => audio.commitVolume())
+// After a mouse or touch drag, drop focus so 1–8 and Q/W/E shortcuts work again, including when the drag is cancelled
+for (const type of ['pointerup', 'pointercancel']) volumeSlider.addEventListener(type, () => volumeSlider.blur())
 syncSfx()
 
 $('bloom-toggle').onclick = () => {
