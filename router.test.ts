@@ -121,7 +121,7 @@ test('offline windows run rules only, reconnect uses current state, expired sess
    calls.push(snapshot.tick)
    return {lane:'upper',batchSize:1}
  }})
- const session={room,router,ws:null as any,queue:[],until:60000}
+ const session={room,router,ws:null as any,queue:[],until:60000,generation:0}
  for(let i=1;i<=300;i++)assert(advanceSession(session,i*50))
  assert.equal(s.last?.tick,280)
  assert.equal(router.metrics.length,0)

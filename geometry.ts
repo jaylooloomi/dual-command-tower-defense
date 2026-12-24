@@ -19,7 +19,8 @@ export function along(r:number[][],p:number){
    }
    d-=lengths[i]
  }
- return {x:850,y:330}
+ // Float error can run past the last segment; the route's own end point is the answer.
+ return {x:r[r.length-1][0],y:r[r.length-1][1]}
 }
 export function position(lane:keyof typeof routes,p:number,second=false){
  return along((second?ridge:routes)[lane],p)

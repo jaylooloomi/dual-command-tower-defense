@@ -62,6 +62,24 @@ test('first map has no joint sharper than the mitre threshold', () => {
   }
 })
 
+test('very short spans, hairpins and repeated points give finite, non-negative rails', () => {
+  const shortMiddle: Array<[number, number]> = [[0, 0], [0.1, 0], [0.1, 3], [0.2, 3]]
+  const hairpin: Array<[number, number]> = [[0, 0], [10, 0], [0, 0.5]]
+  const repeated: Array<[number, number]> = [[0, 0], [0, 0], [5, 0]]
+  for (const points of [shortMiddle, hairpin, repeated]) {
+    for (const p of guardrailPieces(points, 4.5)) {
+      assert.ok(Number.isFinite(p.cx) && Number.isFinite(p.cz) && Number.isFinite(p.length) && Number.isFinite(p.angle))
+      assert.ok(p.length >= 0)
+    }
+  }
+})
+
+test('a hairpin does not push its rails past twice the offset', () => {
+  const offset = 4.5 * 0.5 + 0.12
+  const pieces = guardrailPieces([[0, 0], [10, 0], [0, 0.5]], 4.5).filter((p) => p.segment === 0)
+  for (const p of pieces) assert.ok(p.length <= 10 + RAIL_OVERHANG * 2 + 4 * offset, `length ${p.length}`)
+})
+
 test('ridge lower sharp corners: rails meet at the joint and inner rails are shortened', () => {
   const points = world(ridge.lower)
   const pieces = guardrailPieces(points, 4.5)

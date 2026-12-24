@@ -1,7 +1,7 @@
 import {createServer} from 'node:http'
 import {readFile} from 'node:fs/promises'
 import {WebSocketServer} from 'ws'
-import {advanceSession} from './session.ts'
+import {advanceSession,claimSeat,resumeSeat,takeSeat} from './session.ts'
 import {Room} from './room.ts'
 const ai=process.env.GAME_AGENT==='Codex'&&!process.env.RULES_ONLY ? await import('./router.ts') : null
 import {randomUUID} from 'node:crypto'
@@ -24,7 +24,7 @@ const wss=new WebSocketServer({noServer:true,maxPayload:2048})
 const rooms=new Map()
 function create(){
  const room=new Room(ai?600:undefined),router=ai?new ai.Router(room,undefined,ai.adapters.Codex!):undefined
- return {room,router,queue:[] as any[],until:Date.now()+60000,ws:null as any}
+ return {room,router,queue:[] as any[],until:Date.now()+60000,ws:null as any,generation:0}
 }
 const http=createServer((req,res)=>{
  if(!req.headers.host||!allowedHosts.has(req.headers.host)){res.writeHead(403);return res.end()}
@@ -51,17 +51,21 @@ http.on('upgrade',(req,socket,head)=>{
  ws.on('error',()=>{detach();ws.terminate()})
  ws.on('close',detach)
  ws.on('message',data=>{
+ // A socket the server already closed (e.g. refused with 4001) may still deliver a late frame. Ignore it, so it cannot open a room.
+ if(ws.readyState!==ws.OPEN)return
  try{
  const msg=JSON.parse(data.toString())
  if(!session){
  clearTimeout(timer)
  let key=msg.resume
- if(!rooms.has(key)){if(rooms.size>=16)return ws.close();key=randomUUID();rooms.set(key,create())}
+ const existing=rooms.get(key)
+ const claim=claimSeat(existing,msg.generation)
+ if(claim==='displaced'){clearTimeout(timer);return ws.close(4001,'Seat transferred')}
+ if(!existing){if(rooms.size>=16)return ws.close();key=randomUUID();rooms.set(key,create())}
  session=rooms.get(key)
- const previous=session.ws
- session.ws=ws
+ const previous=claim==='takeover'?takeSeat(session,ws):resumeSeat(session,ws)
  previous?.close(4001,'Seat transferred')
- ws.send(JSON.stringify({key,speed}));return
+ ws.send(JSON.stringify({key,speed,generation:session.generation}));return
  }
  if(session.ws===ws&&session.queue.length<10&&msg?.type)session.queue.push(msg)
  }catch{ws.close()}

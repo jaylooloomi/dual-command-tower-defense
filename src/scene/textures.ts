@@ -308,7 +308,7 @@ export function createProceduralTextures(): ProceduralTextures {
  * Generates a high-dynamic-range procedural Arctic Twilight + Aurora Environment Map
  * via PMREMGenerator so metallic surfaces catch crisp polar sky and amber horizon reflections.
  */
-export function createArcticEnvironment(renderer: THREE.WebGLRenderer, palette: ScenePalette): THREE.Texture {
+export function createArcticEnvironment(renderer: THREE.WebGLRenderer, palette: ScenePalette): THREE.WebGLRenderTarget {
   const pmrem = new THREE.PMREMGenerator(renderer)
   pmrem.compileEquirectangularShader()
 
@@ -342,7 +342,7 @@ export function createArcticEnvironment(renderer: THREE.WebGLRenderer, palette: 
   const rt = pmrem.fromEquirectangular(envTex)
   envTex.dispose()
   pmrem.dispose()
-  return rt.texture
+  return rt
 }
 
 export function createTextSprite(
