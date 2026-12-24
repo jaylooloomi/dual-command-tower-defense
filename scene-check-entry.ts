@@ -1,6 +1,7 @@
 // Browser side of scene-check.mjs: mounts only the 3D station (no server). First the ice map is mounted and disposed
 // before its warm-up finishes, which must still resolve `ready`. Then the ridge map warms up and plays a fake match
 // through every kind of effect, counting shader links. After warm-up, every link is a missed compile that would stall a frame.
+// It also checks that reduced motion stops the ambient motion, and that repeated builds and removals do not keep GPU buffers.
 import { mount, type StationController } from './map'
 import { stationCopy, stationMaps } from './src/scene/maps'
 
@@ -9,6 +10,17 @@ const linkProgram = WebGL2RenderingContext.prototype.linkProgram
 WebGL2RenderingContext.prototype.linkProgram = function (program: WebGLProgram) {
   links++
   return linkProgram.call(this, program)
+}
+let buffersLive = 0
+const createBuffer = WebGL2RenderingContext.prototype.createBuffer
+WebGL2RenderingContext.prototype.createBuffer = function () {
+  buffersLive++
+  return createBuffer.call(this)
+}
+const deleteBuffer = WebGL2RenderingContext.prototype.deleteBuffer
+WebGL2RenderingContext.prototype.deleteBuffer = function (buffer: WebGLBuffer | null) {
+  if (buffer) buffersLive--
+  return deleteBuffer.call(this, buffer)
 }
 
 const el = document.getElementById('el')!
@@ -66,6 +78,25 @@ const tower = (slot: number, type: string, level: number, shot = 0, hit?: { x: n
   hit,
 })
 
+// Pose of every object in the scene graph, keyed by uuid.
+function poses(): Map<string, number[]> {
+  const out = new Map<string, number[]>()
+  station.inspect().scene.traverse((o) => {
+    out.set(o.uuid, [o.position.x, o.position.y, o.position.z, o.rotation.x, o.rotation.y, o.rotation.z, o.scale.x, o.scale.y, o.scale.z])
+  })
+  return out
+}
+// Objects present in both snapshots whose pose differs, plus objects that appeared since the first one.
+function motionBetween(a: Map<string, number[]>, b: Map<string, number[]>) {
+  let changed = 0
+  for (const [id, pose] of b) {
+    const before = a.get(id)
+    if (!before) changed++
+    else if (pose.some((v, i) => Math.abs(v - before[i]) > 1e-9)) changed++
+  }
+  return changed
+}
+
 async function run() {
   // Disposing during warm-up must not leave `ready` pending, or anything waiting on it would hang.
   const early = mount(el, stationMaps.ice, () => {}, undefined, stationCopy.ice.canvasLabel)
@@ -74,20 +105,26 @@ async function run() {
 
   const started = performance.now()
   station = mount(el, stationMaps.ridge, () => {}, undefined, stationCopy.ridge.canvasLabel)
-  // If warm-up never finishes, carry on anyway: the steps below then report every compile they trigger.
-  await Promise.race([station.ready, timeout(90000, undefined)])
+  const warmed = await Promise.race([station.ready.then(() => true), timeout(90000, false)])
+  // Without this, a stuck warm-up would let the steps run and report compiles that were really the warm-up's.
+  if (!warmed) throw new Error('warm-up did not finish within 90 s: ready never resolved, so the check cannot tell warm-up from misses')
   const warmMs = Math.round(performance.now() - started)
   const warmLinks = links
 
   const steps: { name: string; links: number }[] = []
   let shot = 1
   let tick = base.tick
-  const play = async (name: string, patch: any = {}, opts: { selected?: number | null; preview?: number | null; type?: string } = {}) => {
+  const play = async (
+    name: string,
+    patch: any = {},
+    opts: { selected?: number | null; preview?: number | null; type?: string } = {},
+    settle = 2
+  ) => {
     const before = links
     tick += 20
     const state = { ...base, tick, ...patch }
     station.update(state, opts.selected ?? null, (opts.type ?? 'gun') as any, opts.preview ?? null)
-    await frames(2)
+    await frames(settle)
     steps.push({ name, links: links - before })
   }
 
@@ -126,19 +163,63 @@ async function run() {
   await play('core damage and breach', { hp: 18, enemies: [enemy(5, 'lower', 0.96)] })
   await play('victory fanfare', { phase: 'won', hp: 18, enemies: [] })
 
-  // Reduced motion, and the bloom-off path (plain render instead of the composer).
+  // Reduced motion: ambient motion stops, but a shot still fires and the turret still turns to its target.
+  const threeTowers = [tower(0, 'gun', 3), tower(1, 'slow', 3), tower(2, 'blast', 3)]
   station.setMotion(true)
   await play('reduced motion on', { phase: 'playing', towers: [tower(0, 'gun', 3, shot++, aim)], enemies: [enemy(6, 'lower', 0.3)] })
   station.setCameraPreset('top')
   station.setBloom(false)
   await play('bloom off, top camera', { towers: [tower(0, 'slow', 3, shot++, aim)], enemies: [enemy(6, 'lower', 0.5)] })
   station.setBloom(true)
-  station.setMotion(false)
   station.setCameraPreset('tactical')
   await play('full motion again, bloom on', { towers: [tower(1, 'blast', 3, shot++, aim)], enemies: [enemy(7, 'upper', 0.6)] })
 
+  // Still frame: with no enemies, same state, reduced motion: nothing in the scene may move between frames.
+  const idle = { towers: threeTowers, enemies: [] }
+  station.setMotion(true)
+  await play('calm: idle, pads and decorations', { ...idle }, { preview: 4, type: 'slow' })
+  await frames(30)
+  const calmA = poses()
+  await frames(12)
+  const calmMoved = motionBetween(calmA, poses())
+  // Control: the same scene with motion on must move, or the comparison proves nothing.
+  station.setMotion(false)
+  await frames(12)
+  const fullMoved = motionBetween(calmA, poses())
+  // Reduced motion with a fresh shot: the turrets turn and the shot effects are added to the scene.
+  station.setMotion(true)
+  const beforeFire = poses()
+  await play('calm: fire', { towers: [tower(0, 'gun', 3, shot++, aim), tower(1, 'slow', 3, shot++, aim), tower(2, 'blast', 3, shot++, aim)], enemies: [enemy(8, 'lower', 0.5)] }, { preview: 4, type: 'slow' }, 6)
+  const calmFireMoved = motionBetween(beforeFire, poses())
+  station.setMotion(false)
+
+  // Build and remove: ten rounds of building, upgrading, enemies and clearing. Live buffers must stop growing after round 3.
+  const liveAfterRound: number[] = []
+  for (let round = 0; round < 10; round++) {
+    for (const level of [1, 2, 3]) {
+      await play(`round ${round}: towers level ${level}`, { towers: [tower(0, 'gun', level), tower(1, 'slow', level), tower(2, 'blast', level)] }, {}, 1)
+    }
+    await play(`round ${round}: enemies`, {
+      towers: threeTowers,
+      enemies: [enemy(1, 'lower', 0.3), enemy(2, 'upper', 0.4, { heavy: true }), enemy(3, 'lower', 0.5, { heavy: true, boss: true, hp: 30, max: 60 }), enemy(4, 'upper', 0.2, { slow: 9999 })],
+    }, {}, 1)
+    await play(`round ${round}: all removed`, { towers: [], enemies: [] }, {}, 2)
+    liveAfterRound.push(buffersLive)
+  }
+
   const after = links
-  return { disposeReady, warmMs, warmLinks, linksAfterWarmup: after - warmLinks, totalLinks: after, steps }
+  return {
+    disposeReady,
+    warmMs,
+    warmLinks,
+    linksAfterWarmup: after - warmLinks,
+    totalLinks: after,
+    calmMoved,
+    fullMoved,
+    calmFireMoved,
+    liveAfterRound,
+    steps,
+  }
 }
 
 ;(window as any).sceneCheck = run

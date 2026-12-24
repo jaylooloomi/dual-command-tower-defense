@@ -78,10 +78,18 @@ export interface TowersHandle {
     }) => void,
     onTowerBuilt?: (info: { slot: number; type: TowerType; level: number; upgraded: boolean; pos: THREE.Vector3 }) => void
   ) => void
-  update: (time: number, dt: number) => void
+  /** `time` drives the pulses and bobbing; `calm` (reduced motion) stops the decorative spins but not the aiming or recoil. */
+  update: (time: number, dt: number, calm?: boolean) => void
   /** One of every model that can appear later (3 types x 3 levels, ghosts, range ring), for shader warm-up. */
   warmup: () => THREE.Group
   getPadWorldPosition: (slot: number) => THREE.Vector3
+}
+
+// Each rig owns its geometry (materials are shared between towers, so they are left alone).
+function disposeRig(rig: TowerRig) {
+  rig.root.traverse((o) => {
+    if (o instanceof THREE.Mesh) o.geometry.dispose()
+  })
 }
 
 function createPadNumberTexture(num: number): THREE.CanvasTexture {
@@ -670,6 +678,7 @@ export function createTowersSystem(textures: ProceduralTextures): TowersHandle {
         if (!snap) {
           if (node.rig) {
             node.group.remove(node.rig.root)
+            disposeRig(node.rig)
             node.rig = null
           }
           node.plusGroup.visible = !(isHov && opts.playing)
@@ -693,7 +702,10 @@ export function createTowersSystem(textures: ProceduralTextures): TowersHandle {
             const wasUpgrade = !!node.rig && node.rig.type === snap.type && snap.level > node.rig.level
             const prevYaw = node.rig ? node.rig.currentYaw : desiredYaws[node.index]
             const prevShot = node.rig ? node.rig.lastShotTick : snap.shot
-            if (node.rig) node.group.remove(node.rig.root)
+            if (node.rig) {
+              node.group.remove(node.rig.root)
+              disposeRig(node.rig)
+            }
 
             const rig = buildTowerMesh(snap.type, snap.level, false)
             rig.currentYaw = prevYaw
@@ -801,7 +813,9 @@ export function createTowersSystem(textures: ProceduralTextures): TowersHandle {
         ghostContainer.visible = false
       }
     },
-    update(time, dt) {
+    update(time, dt, calm = false) {
+      // Decorative spins accumulate; under reduced motion they stop. Aiming, recoil and build pop-in still use dt.
+      const spinDt = calm ? 0 : dt
       rangeRing.uniforms.uTime.value = time
       if (ghostContainer.visible) {
         ghostContainer.rotation.y = Math.sin(time * 1.4) * 0.25
@@ -843,11 +857,11 @@ export function createTowersSystem(textures: ProceduralTextures): TowersHandle {
 
         // Cryo emitter gyroscopic spin
         if (rig.spinGroup) {
-          rig.spinGroup.rotation.y += dt * (1.8 + rig.recoil * 7.0)
+          rig.spinGroup.rotation.y += spinDt * (1.8 + rig.recoil * 7.0)
           rig.spinGroup.position.y = 1.45 + Math.sin(time * 3.2 + node.index) * 0.1
         }
         if (rig.orbiterGroup) {
-          rig.orbiterGroup.rotation.y -= dt * 2.4
+          rig.orbiterGroup.rotation.y -= spinDt * 2.4
         }
 
         // Hydraulic build/upgrade pop-in animation (commanding 1.22x silhouette scale)

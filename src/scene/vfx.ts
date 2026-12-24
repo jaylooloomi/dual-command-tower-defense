@@ -364,6 +364,11 @@ export function createVfxSystem(textures: ProceduralTextures, map: SceneMap): Vf
     setCalm(next) {
       calm = next
       snowPoints.visible = !next
+      // A flash that is already lit goes out at once, instead of fading on under reduced motion.
+      if (next) {
+        flashIntensity = 0
+        flashLight.intensity = 0
+      }
     },
     warmup() {
       const g = new THREE.Group()

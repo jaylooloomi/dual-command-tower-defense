@@ -4,7 +4,8 @@ import {createServer} from 'vite'
 import {chromium} from 'playwright'
 
 // Loads only the 3D station (no game server) and checks that every effect is compiled during warm-up on the ridge map,
-// and that disposing the ice map during its warm-up still resolves `ready`.
+// that disposing the ice map during its warm-up still resolves `ready`, that reduced motion stops the ambient motion
+// (while turrets still aim and shots still show), and that repeated builds and removals do not keep GPU buffers alive.
 // Usage: npm run test:scene (CI runs it after the build; output goes to test-results/).
 const out=process.env.OUTPUT_DIR||'test-results'
 mkdirSync(out,{recursive:true})
@@ -26,10 +27,18 @@ try{
  report.errors=errors
  for(const step of report.steps)console.log('SCENE',step.links?'MISS':'ok  ',String(step.links).padStart(3),step.name)
  console.log('SCENE warm-up',report.warmMs,'ms, links during warm-up',report.warmLinks,', links after warm-up',report.linksAfterWarmup)
+ console.log('SCENE reduced motion: objects moved',report.calmMoved,'| full motion control',report.fullMoved,'| reduced motion with a shot',report.calmFireMoved)
+ console.log('SCENE live GPU buffers after each build/remove round',report.liveAfterRound.join(' '))
  writeFileSync(out+'/scene-check.json',JSON.stringify(report,null,2))
  assert.deepEqual(errors,[],'page errors')
  assert.equal(report.disposeReady,true,'ready did not resolve after dispose during warm-up')
  assert.equal(report.linksAfterWarmup,0,'shader programs compiled after warm-up')
+ assert.equal(report.calmMoved,0,'reduced motion: objects still move between frames')
+ assert.ok(report.fullMoved>0,'control failed: with motion on nothing moved, so the still-frame check proves nothing')
+ assert.ok(report.calmFireMoved>0,'reduced motion: turrets and shot effects did not react to a shot')
+ const memory=report.liveAfterRound
+ for(let round=3;round<memory.length;round++)
+  assert.ok(memory[round]<=memory[2],`GPU buffers grew after round 3: ${memory.join(' ')}`)
 }finally{
  await browser.close()
  await server.close()

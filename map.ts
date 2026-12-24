@@ -26,6 +26,8 @@ export interface StationController {
   /** Resolves once every effect program has been compiled, so the first shot or explosion does not stall. */
   ready: Promise<void>
   projectPadToViewport: (slot: number) => { x: number; y: number } | null
+  /** The live scene graph, for scene-check.mjs to compare object poses and count GPU resources. */
+  inspect: () => { scene: THREE.Scene }
   dispose: () => void
 }
 
@@ -453,8 +455,8 @@ export function mount(
       lowerReleased,
       manual: !!s.manual,
     })
-    enemies.update(elapsed, dt, camera)
-    towers.update(elapsed, dt)
+    enemies.update(motionClock, dt, camera)
+    towers.update(motionClock, dt, calm)
     vfx.update(elapsed, dt)
 
     if (bloomEnabled) {
@@ -535,6 +537,7 @@ export function mount(
       vfx.setCalm(low)
     },
     ready,
+    inspect: () => ({ scene }),
     setCameraPreset(preset) {
       activePreset = preset
       Object.assign(poseGoal, CAMERA_PRESETS[preset])
