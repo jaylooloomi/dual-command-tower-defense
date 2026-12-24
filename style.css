@@ -511,6 +511,15 @@ canvas {
   width: auto;
 }
 
+/* The map switch is a secondary button: it needs its own border and fill to read as a button */
+.debrief-actions .tool-btn {
+  height: 44px;
+  font-size: 14px;
+  color: var(--text-main);
+  border-color: var(--border-strong);
+  background: rgba(18, 41, 56, 0.85);
+}
+
 .briefing-cta,
 .debrief-cta {
   width: 100%;

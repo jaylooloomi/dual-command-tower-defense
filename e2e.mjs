@@ -380,7 +380,8 @@ async function twilight(mobile){
    if(data.phase)s=data
   })
  })
- const {wait,action,build,screenshot,drawFrames}=helpers({mobile,name,log,get page(){return page},get s(){return s}})
+ // Own prefix, so the ridge screenshots do not overwrite the 極地中繼站 ones with the same name
+ const {wait,action,build,screenshot,drawFrames}=helpers({mobile,name:'ridge-'+name,log,get page(){return page},get s(){return s}})
  const label=()=>page.locator('canvas').getAttribute('aria-label')
  try{
   await page.goto(base,{timeout:30000})
