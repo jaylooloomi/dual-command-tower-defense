@@ -30,7 +30,7 @@ const weapons={
  blast:{cost:90,range:145,damage:16,delay:30,name:'範圍塔'}
 }
 function initial(ridge=false){
- return {ridge,roomId:crypto.randomUUID(),seq:0,tick:0,revision:0,deadlineTick:0,
+ return {ridge,roomId:crypto.randomUUID(),seq:0,tick:0,revision:0,deadlineTick:0,openedTick:0,
  coreHit:null as number|null,phase:'ready' as 'ready'|'playing'|'lost'|'won',guided:false,wave:1,hp:20,money:180,kills:0,manual:false,
  playerReroutes:0,reason:"",plan:null as Plan|null,remaining:16,towers:[] as Tower[],enemies:[] as Enemy[],
  events:[] as Entry[],power:null as Lane|null,skillReady:0,powerReady:0,
@@ -59,6 +59,7 @@ export class Room{
  private open(first=false){
   const s=this.s
   const wait=s.last?180:this.openingTicks
+  s.openedTick=s.tick
   s.deadlineTick=s.tick+(s.manual?200:wait)
   this.emit('通訊',first?['我把第一批放下路，幫我在亮點蓋一座塔。','看火力改路。你喊，我切。','重甲來了，說「少放」分批。','調電增傷，脈衝留給漏網的。','最後一波。你補塔，我救場。'][s.wave-1]:'閘門就緒，下一批可改路。',first?'wave.preview':'junction.window')
   s.revision=s.seq
@@ -205,6 +206,7 @@ export class Room{
   s.tick++
   if(s.guided&&!s.last&&!s.manual&&!s.towers.length&&s.plan){
    if(s.tick%100===0)this.emit('通訊','我等你。點亮點蓋塔，或略過教學。')
+   s.openedTick=s.tick
    s.deadlineTick=s.plan.executeAtTick=s.tick+(this.openingTicks)
   }
   if(s.plan&&s.tick>=s.plan.executeAtTick)this.release(s.plan)

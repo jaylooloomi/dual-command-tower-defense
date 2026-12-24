@@ -284,6 +284,37 @@ test('rule mode loses on 暮光裂谷 without towers',()=>{
  assert.equal(s.phase,'lost')
 })
 
+test('progress window opens at the tick the gate opens, not at the start of the match',()=>{
+ const {s,advance}=fixture()
+ assert.equal(s.openedTick,0)
+ advance(100)
+ // The planned release at tick 100 opens the next gate from that tick.
+ assert.ok(s.remaining<16)
+ assert.equal(s.openedTick,s.tick)
+ assert.equal(s.openedTick,100)
+})
+test('takeover and handback keep the progress window start',()=>{
+ const {s,human,advance}=fixture()
+ advance(40)
+ const opened=s.openedTick
+ human('takeover')
+ advance(10)
+ assert.equal(s.openedTick,opened)
+ human('auto')
+ advance(10)
+ assert.equal(s.openedTick,opened)
+})
+test('tutorial waiting moves the progress window start with the tick',()=>{
+ const room=new Room()
+ const s=room.s
+ const packet=(type:string,args={})=>({roomId:s.roomId,commandId:crypto.randomUUID(),expiresAtTick:s.tick+200,basedOnSeq:s.seq,type,...args})
+ assert.deepEqual(room.command('human',packet('start',{ridge:false,guided:true})),{ok:true})
+ for(let i=0;i<50;i++){
+  room.tick()
+  assert.equal(s.openedTick,s.tick)
+ }
+ assert.equal(s.openedTick,50)
+})
 // Targeting checks for wave 5, when the icebreaker arrives. Ranges and cooldowns copy the weapon table in room.ts.
 const RANGE={gun:180,slow:165,blast:145} as Record<string,number>
 const DELAY={gun:10,slow:15,blast:30} as Record<string,number>

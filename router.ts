@@ -22,8 +22,8 @@ export const adapters:Record<string,(()=>Adapter)|null>={Claude:null,Gemini:null
 export function facade(room:Room){
  const server=new McpServer({name:'junction',version:'0.1.0'})
  const result=(data:unknown)=>({content:[{type:'text' as const,text:JSON.stringify(data)}]})
- server.registerTool('get_state',{inputSchema:{}},async()=>{const {roomId,seq,tick,deadlineTick,wave,remaining,towers,plan,manual,power,skillReady,events,ridge}=room.s
- return result({roomId,seq,tick,deadlineTick,wave,remaining,towers,plan,manual,power,skillReady,ridge,events:events.slice(0,3)})})
+ server.registerTool('get_state',{inputSchema:{}},async()=>{const {roomId,seq,tick,openedTick,deadlineTick,wave,remaining,towers,plan,manual,power,skillReady,events,ridge}=room.s
+ return result({roomId,seq,tick,openedTick,deadlineTick,wave,remaining,towers,plan,manual,power,skillReady,ridge,events:events.slice(0,3)})})
  for(const schema of commandSchema.options){
  const type=schema.shape.type.value
  if(!['plan_release','say','set_priority','cast_skill','route_power'].includes(type))continue

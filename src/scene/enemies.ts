@@ -55,6 +55,8 @@ export interface EnemiesHandle {
     }
   ) => void
   update: (time: number, dt: number, camera: THREE.Camera, viewportPx: number) => void
+  /** One unit of each armor class, with the frost shell shown, for shader warm-up. */
+  warmup: () => THREE.Group
   getWorldPositions: () => Map<number, THREE.Vector3>
   clear: () => void
 }
@@ -417,6 +419,20 @@ export function createEnemiesSystem(textures: ProceduralTextures, map: SceneMap)
 
   return {
     group,
+    warmup() {
+      const g = new THREE.Group()
+      const snaps: EnemySnapshot[] = [
+        { id: -1, lane: 'lower', p: 0.5, hp: 1, max: 1, slow: 0 },
+        { id: -2, lane: 'lower', p: 0.5, hp: 1, max: 1, slow: 0, heavy: true },
+        { id: -3, lane: 'lower', p: 0.5, hp: 1, max: 1, slow: 0, heavy: true, boss: true },
+      ]
+      for (const snap of snaps) {
+        const ent = buildEnemyMesh(snap)
+        ent.frostShell.visible = true
+        g.add(ent.root) // moves the unit out of the live group
+      }
+      return g
+    },
     getWorldPositions() {
       return worldPositions
     },

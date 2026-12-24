@@ -1,5 +1,5 @@
 import {chromium} from 'playwright'
-import {mkdirSync,writeFileSync} from 'node:fs'
+import {mkdirSync,readFileSync,writeFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
 import os from 'node:os'
 import {pads} from './geometry.ts'
@@ -94,7 +94,16 @@ function helpers(ctx){
   await page().evaluate(n=>{window.fastFrames=n},n)
   await page().waitForFunction(([b,n])=>window.framesRun>=b+n,[before,n],{timeout:T(120000),polling:100})
  }
- return {wait,action,clickUntil,holdWhileRedrawing,pad,build,screenshot,drawFrames}
+ // The hint line and a wait for a condition on the page, used by the keyboard-preview and reduced-motion steps.
+ const hint=()=>page().locator('#hint').innerText()
+ const until=async(fn,ms=T(5000))=>{
+  const end=Date.now()+ms
+  while(!(await fn())){
+   if(Date.now()>end)throw Error('Timeout hint '+await hint())
+   await page().waitForTimeout(50)
+  }
+ }
+ return {wait,action,clickUntil,holdWhileRedrawing,pad,build,screenshot,drawFrames,hint,until}
 }
 async function run(mobile){
  const viewport=mobile?{width:390,height:844}:{width:1440,height:900}
@@ -121,10 +130,14 @@ async function run(mobile){
    requestAnimationFrame(()=>window.samples.push(Math.round(performance.now()-t)))
   }
  }).observe(document,{subtree:true,childList:true,characterData:true})
+ // Exercise the very first playtest record and commands on a LAN-style HTTP origin.
+ Object.defineProperty(crypto,'randomUUID',{value:undefined})
+ window.buildAttempts=0
  const WS=window.WebSocket
   window.WebSocket=class extends WS{
    send(msg){
     if(this.url.endsWith('/play')&&['build','upgrade'].includes(JSON.parse(msg).type)){
+      window.buildAttempts++
       start=performance.now()
       old=document.querySelector('#money')?.textContent
     }
@@ -146,9 +159,10 @@ async function run(mobile){
    }
   })
  })
- const {wait,action,clickUntil,holdWhileRedrawing,pad,build,screenshot,drawFrames}=helpers({mobile,name,log,get page(){return page},get s(){return s}})
+ const {wait,action,clickUntil,holdWhileRedrawing,pad,build,screenshot,drawFrames,hint,until}=helpers({mobile,name,log,get page(){return page},get s(){return s}})
  try{
-  await page.goto(base,{timeout:30000})
+  // Desktop logs the match locally (?playtest) for the export check; the phone run shows its status line (?playtest=phone).
+  await page.goto(mobile?base+'/?playtest=phone':base+'/?playtest',{timeout:30000})
   if(slow&&process.platform==='win32')await lowerGpuPriority()
   await wait(()=>s?.phase==='ready',T(15000))
   await page.locator('canvas').waitFor()
@@ -186,7 +200,7 @@ async function run(mobile){
   assert(volumeWidth<=(mobile?390:1440),'horizontal scroll with the volume slider: '+volumeWidth)
   await screenshot('volume')
   await action('#start')
-  await wait(()=>s.phase==='playing')
+  await wait(()=>s.phase==='playing',T(30000))
   assert.equal(s.plan.lane,'lower')
   log('autonomous plan',{plan:s.plan})
   if(!mobile){
@@ -198,6 +212,63 @@ async function run(mobile){
    }
    await page.click('[data-cam="tactical"]')
    await drawFrames(16)
+  }
+  if(!mobile){
+   assert(s.money>=60&&!s.towers.some(t=>t.slot===0))
+   const priorHint=await hint()
+   await page.focus('#take')
+   await page.keyboard.press('Tab')
+   assert.equal(await page.evaluate(()=>document.activeElement.id),'lane')
+   await page.keyboard.press('Digit1')
+   await page.keyboard.press('Shift+Digit1')
+   assert.equal(await page.evaluate(()=>window.buildAttempts),0)
+   assert.equal(await hint(),priorHint)
+   assert(!s.towers.some(t=>t.slot===0))
+   log('lane select keeps digits',{money:s.money,hint:await hint()})
+   await page.keyboard.press('Tab')
+   // Shift+5 previews the range of the picked type on an empty pad: no money spent, no tower added, the hint says so.
+   const money=s.money,towers=s.towers.length
+   await page.keyboard.press('Shift+Digit5')
+   await until(async()=>(await hint()).includes('射程'))
+   assert(s.money>=money&&s.towers.length===towers,'range preview must not build')
+   await drawFrames(3)
+   log('range preview',{slot:5,money,towers,hint:await hint()})
+   await screenshot('range-preview')
+   await page.keyboard.press('Escape')
+   await until(async()=>!(await hint()).includes('射程'))
+   log('range preview cancelled',{hint:await hint()})
+   // Reduced motion: the toolbar switch stores the choice, and it survives a reload.
+   await action('#motion-toggle')
+   assert.equal(await page.evaluate(()=>localStorage.motion),'low')
+   // Move the pointer off the toolbar so the hover state does not make the switch look on.
+   await page.mouse.move(1,1)
+   await drawFrames(3)
+   await screenshot('motion-low')
+   // With motion reduced a camera switch lands in its place on the next frame. Every pad is compared, as fractions of the canvas.
+   const padFractions=()=>page.evaluate(()=>{
+    const r=document.querySelector('canvas').getBoundingClientRect()
+    return [0,1,2,3,4,5,6,7].map(i=>{const p=window.__stationProjectPad(i);return {x:p.x/r.width,y:p.y/r.height}})
+   })
+   const farthest=(a,b)=>Math.max(...a.map((p,i)=>Math.max(Math.abs(p.x-b[i].x),Math.abs(p.y-b[i].y))))
+   const tactical=await padFractions()
+   await action('[data-cam="top"]')
+   await drawFrames(1)
+   const quick=await padFractions()
+   await drawFrames(16)
+   const settled=await padFractions()
+   assert(farthest(quick,tactical)>0.02,'top camera did not move the view')
+   assert(farthest(quick,settled)<0.01,'camera eased instead of jumping')
+   log('camera jumped in one frame',{moved:farthest(quick,tactical)})
+   await action('[data-cam="tactical"]')
+   await drawFrames(16)
+   s=undefined
+   await page.reload({timeout:30000})
+   await wait(()=>s?.phase==='playing',T(15000))
+   assert.equal(await page.evaluate(()=>localStorage.motion),'low')
+   assert.equal((await page.locator('#motion-toggle').innerText()).trim(),'動態 關')
+   await action('#motion-toggle')
+   assert.equal(await page.evaluate(()=>localStorage.motion),'full')
+   log('motion switch kept across reload')
   }
   await wait(()=>s.tick>=110)
   assert(!s.last)
@@ -225,6 +296,24 @@ async function run(mobile){
    const sizes=await page.evaluate(()=>({width:document.documentElement.scrollWidth,height:document.documentElement.scrollHeight}))
    log('layout',sizes)
    assert(sizes.width<=390)
+   // Tower cards: the icon and the price sit fully inside each card, and the price keeps 5 px from the bottom edge.
+   const cards=await page.evaluate(()=>[...document.querySelectorAll('#weapons button.weapon-card')].map(b=>{
+    const r=b.getBoundingClientRect(),i=b.querySelector('.weapon-icon').getBoundingClientRect(),c=b.querySelector('.weapon-cost').getBoundingClientRect()
+    return {top:r.top,bottom:r.bottom,iconTop:i.top,iconBottom:i.bottom,costTop:c.top,costBottom:c.bottom}
+   }))
+   assert.equal(cards.length,3,'three tower cards')
+   for(const c of cards){
+    assert(c.iconTop>=c.top&&c.iconBottom<=c.bottom,'icon outside its card: '+JSON.stringify(c))
+    assert(c.costTop>=c.top&&c.costBottom<=c.bottom-5,'price too close to the card edge: '+JSON.stringify(c))
+   }
+   log('tower cards fit',{cards})
+   // The local playtest bar wraps inside 390 px and sits below the game, not over it.
+   const bar=await page.locator('#playtest').boundingBox(),stage=await page.locator('canvas').boundingBox()
+   assert(bar.x>=0&&bar.x+bar.width<=390,'playtest bar wider than the phone: '+JSON.stringify(bar))
+   assert(bar.y>=stage.y+stage.height||bar.y+bar.height<=stage.y,'playtest bar covers the game')
+   await page.locator('#playtest').scrollIntoViewIfNeeded()
+   await screenshot('playtest-bottom')
+   log('playtest bar fits the phone',{bar})
    await action('#take');await wait(()=>s.manual&&!s.plan)
    log('takeover')
    // Focus-armor button sits in the manual panel: press it while taken over, check the event, then press again to return to front focus.
@@ -364,6 +453,19 @@ async function run(mobile){
    await page.setViewportSize(viewport)
    assert.equal(s.phase,'won')
    assert.equal(observed.size,5)
+   // Export the local playtest log. The last session is this page's match; a reload starts a new in-memory log.
+   const [download]=await Promise.all([page.waitForEvent('download'),action('#playtest-export')])
+   await download.saveAs(evidence+'/playtest.json')
+   const text=readFileSync(evidence+'/playtest.json','utf8')
+   assert.match(JSON.parse(text)[0].sampleId,/^[0-9a-f]{32}$/)
+   const last=JSON.parse(text).at(-1)
+   assert.equal(last.ended,true)
+   assert.equal(last.phase,'won')
+   assert.equal(last.wave,5)
+   assert.equal(last.built,true)
+   assert.equal(last.automated,true)
+   assert.doesNotMatch(text,/少放|上路|下路|班長|走上路|走下路/)
+   log('playtest export',{sessions:JSON.parse(text).length,last:{phase:last.phase,wave:last.wave,inputs:last.inputs}})
    const prior=s.roomId
    await action('#replay')
    await wait(()=>prior!==s.roomId&&s.phase==='playing'&&s.wave===1&&!s.towers.length)
@@ -440,7 +542,7 @@ async function twilight(mobile){
   }
   // Start and build at once: the first frame after the map change may not be drawn yet, so the pad click must still count.
   await action(mobile?'#briefing-start':'#start')
-  await wait(()=>s.phase==='playing')
+  await wait(()=>s.phase==='playing',T(30000))
   assert.equal(s.ridge,true)
   log('started on ridge',{ridge:s.ridge,plan:s.plan})
   await build(2,'gun')

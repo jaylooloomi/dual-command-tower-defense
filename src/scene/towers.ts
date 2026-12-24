@@ -60,6 +60,8 @@ export interface TowersHandle {
     towers: TowerSnapshot[],
     opts: {
       selected: number | null
+      /** Keyboard range preview (Shift+digit): a pad to show without building. Outranks the mouse hover. */
+      preview: number | null
       hovered: number | null
       buildType: TowerType
       tutorialHint: boolean
@@ -76,8 +78,18 @@ export interface TowersHandle {
     }) => void,
     onTowerBuilt?: (info: { slot: number; type: TowerType; level: number; upgraded: boolean; pos: THREE.Vector3 }) => void
   ) => void
-  update: (time: number, dt: number) => void
+  /** `time` drives the pulses and bobbing; `calm` (reduced motion) stops the decorative spins but not the aiming or recoil. */
+  update: (time: number, dt: number, calm?: boolean) => void
+  /** One of every model that can appear later (3 types x 3 levels, ghosts, range ring), for shader warm-up. */
+  warmup: () => THREE.Group
   getPadWorldPosition: (slot: number) => THREE.Vector3
+}
+
+// Each rig owns its geometry (materials are shared between towers, so they are left alone).
+function disposeRig(rig: TowerRig) {
+  rig.root.traverse((o) => {
+    if (o instanceof THREE.Mesh) o.geometry.dispose()
+  })
 }
 
 function createPadNumberTexture(num: number): THREE.CanvasTexture {
@@ -186,6 +198,7 @@ export function createTowersSystem(textures: ProceduralTextures): TowersHandle {
     const root = new THREE.Group()
     const turretPivot = new THREE.Group()
     const recoilGroup = new THREE.Group()
+    recoilGroup.name = 'tower-recoil'
     const accentHex = TOWER_COLORS[type]
 
     const matAccent = ghost
@@ -305,14 +318,14 @@ export function createTowersSystem(textures: ProceduralTextures): TowersHandle {
       // Central levitating glowing cryo crystal
       const crystalMat = ghost
         ? matAccent
-        : new THREE.MeshPhysicalMaterial({
+        : new THREE.MeshStandardMaterial({
+            // Opaque on purpose: a transmissive material makes three.js render the
+            // whole scene a second time every frame (see perf notes in PR 5).
             color: '#a8ecff',
             emissive: '#4ac8ff',
             emissiveIntensity: 1.7 + level * 0.3,
             roughness: 0.12,
             metalness: 0.1,
-            transmission: 0.35,
-            thickness: 1.0,
           })
       const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.88 + level * 0.14, 0), crystalMat)
       crystal.scale.set(0.85, 1.45, 0.85)
@@ -630,6 +643,23 @@ export function createTowersSystem(textures: ProceduralTextures): TowersHandle {
   return {
     group,
     hitMeshes,
+    warmup() {
+      const g = new THREE.Group()
+      const types: TowerType[] = ['gun', 'slow', 'blast']
+      for (const type of types) {
+        for (let level = 1; level <= 3; level++) g.add(buildTowerMesh(type, level, false).root)
+        g.add(buildTowerMesh(type, 1, true).root)
+      }
+      const ring = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), rangeRing.material)
+      ring.rotation.x = -Math.PI / 2
+      g.add(ring)
+      // Pad overlays start hidden, so the scene pass would skip them; they share the live materials.
+      for (const node of padNodes) {
+        g.add(new THREE.Mesh(node.tutorialBeam.geometry, node.tutorialBeam.material))
+        g.add(new THREE.Mesh(node.overdriveRing.geometry, node.overdriveRing.material))
+      }
+      return g
+    },
     getPadWorldPosition(slot: number) {
       const p = WORLD_PADS[slot]
       return new THREE.Vector3(p.x, PAD_Y, p.z)
@@ -649,6 +679,7 @@ export function createTowersSystem(textures: ProceduralTextures): TowersHandle {
         if (!snap) {
           if (node.rig) {
             node.group.remove(node.rig.root)
+            disposeRig(node.rig)
             node.rig = null
           }
           node.plusGroup.visible = !(isHov && opts.playing)
@@ -672,7 +703,10 @@ export function createTowersSystem(textures: ProceduralTextures): TowersHandle {
             const wasUpgrade = !!node.rig && node.rig.type === snap.type && snap.level > node.rig.level
             const prevYaw = node.rig ? node.rig.currentYaw : desiredYaws[node.index]
             const prevShot = node.rig ? node.rig.lastShotTick : snap.shot
-            if (node.rig) node.group.remove(node.rig.root)
+            if (node.rig) {
+              node.group.remove(node.rig.root)
+              disposeRig(node.rig)
+            }
 
             const rig = buildTowerMesh(snap.type, snap.level, false)
             rig.currentYaw = prevYaw
@@ -750,8 +784,8 @@ export function createTowersSystem(textures: ProceduralTextures): TowersHandle {
         }
       }
 
-      // Range ring & holographic placement ghost preview
-      const focusSlot = opts.selected !== null ? opts.selected : opts.hovered
+      // Range ring & holographic placement ghost preview. Priority: selected tower, keyboard preview, mouse hover.
+      const focusSlot = opts.selected !== null ? opts.selected : opts.preview !== null ? opts.preview : opts.hovered
       if (focusSlot !== null && focusSlot >= 0 && focusSlot < WORLD_PADS.length) {
         const pad = WORLD_PADS[focusSlot]
         const existing = bySlot.get(focusSlot)
@@ -764,7 +798,7 @@ export function createTowersSystem(textures: ProceduralTextures): TowersHandle {
         rangeRing.uniforms.uOpacity.value = existing ? 0.92 : 0.72
 
         // Ghost preview only on empty hovered pad while playing
-        if (!existing && opts.hovered === focusSlot && opts.playing) {
+        if (!existing && opts.playing && (opts.preview === focusSlot || opts.hovered === focusSlot)) {
           ghostContainer.visible = true
           ghostContainer.position.set(pad.x, PAD_Y, pad.z)
           if (activeGhostType !== opts.buildType) {
@@ -780,7 +814,9 @@ export function createTowersSystem(textures: ProceduralTextures): TowersHandle {
         ghostContainer.visible = false
       }
     },
-    update(time, dt) {
+    update(time, dt, calm = false) {
+      // Decorative spins accumulate; under reduced motion they stop. Aiming, recoil and build pop-in still use dt.
+      const spinDt = calm ? 0 : dt
       rangeRing.uniforms.uTime.value = time
       if (ghostContainer.visible) {
         ghostContainer.rotation.y = Math.sin(time * 1.4) * 0.25
@@ -822,11 +858,11 @@ export function createTowersSystem(textures: ProceduralTextures): TowersHandle {
 
         // Cryo emitter gyroscopic spin
         if (rig.spinGroup) {
-          rig.spinGroup.rotation.y += dt * (1.8 + rig.recoil * 7.0)
+          rig.spinGroup.rotation.y += spinDt * (1.8 + rig.recoil * 7.0)
           rig.spinGroup.position.y = 1.45 + Math.sin(time * 3.2 + node.index) * 0.1
         }
         if (rig.orbiterGroup) {
-          rig.orbiterGroup.rotation.y -= dt * 2.4
+          rig.orbiterGroup.rotation.y -= spinDt * 2.4
         }
 
         // Hydraulic build/upgrade pop-in animation (commanding 1.22x silhouette scale)
