@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: ["scene.mjs ridge a", "scene.mjs ridge b", "scene.mjs ridge c", "scene.mjs ridge d"]
+        what: ["perf.mjs"]
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
