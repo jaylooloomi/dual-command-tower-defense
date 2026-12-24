@@ -18,6 +18,11 @@ async function run(mobile){
  const name=mobile?'mobile':'desktop'
  const page=await browser.newPage({viewport,isMobile:mobile,hasTouch:mobile})
  await page.route(/^https:\/\/fonts\.(googleapis|gstatic)\.com\//,r=>r.abort())
+ // Without a GPU, drawing takes all the CPU and the game server starves, so CI draws a frame every 1.5 s.
+ if(slow)await page.addInitScript(gap=>{
+  const draw=window.requestAnimationFrame.bind(window)
+  window.requestAnimationFrame=fn=>setTimeout(()=>draw(fn),gap)
+ },1500)
  page.setDefaultTimeout(slow?30000:6000)
  let s,connections=0
  const observed=new Set()
@@ -64,7 +69,7 @@ async function run(mobile){
  const wait=async(fn,ms=T(5000))=>{
   const until=Date.now()+ms
   while(!fn()){
-   if(Date.now()>until)throw Error('Timeout '+fn+' '+JSON.stringify([s?.phase,s?.tick,s?.plan,s?.towers,s?.events.slice(0,4)]))
+   if(Date.now()>until)throw Error('Timeout '+fn+' '+JSON.stringify([s?.phase,s?.tick,s?.plan,s?.towers,s?.events]))
    await page.waitForTimeout(20)
   }
  }
