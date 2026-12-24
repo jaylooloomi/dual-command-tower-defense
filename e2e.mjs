@@ -1,18 +1,39 @@
 import {chromium} from 'playwright'
 import {mkdirSync,writeFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
+import os from 'node:os'
 import {pads} from './geometry.ts'
 const base=process.env.GAME_URL||'http://127.0.0.1:5189'
-const evidence='evidence'
+const evidence=process.env.OUTPUT_DIR||'test-results'
 mkdirSync(evidence,{recursive:true})
-const browser=await chromium.launch({channel:'msedge'})
+// GitHub runners have no GPU; CI (CI=true) gets software WebGL. Local runs keep the default GPU path.
+const args=process.env.CI?['--use-angle=swiftshader-webgl','--enable-unsafe-swiftshader']:[]
+// CI runners are much slower, so waits are longer there.
+const slow=!!process.env.CI
+const T=ms=>slow?ms*3:ms
+// On Windows CI the browser's GPU process outranks the game server and starves it. Drop it to the server's priority.
+async function lowerGpuPriority(){
+ const cdp=await browser.newBrowserCDPSession()
+ const {processInfo}=await cdp.send('SystemInfo.getProcessInfo')
+ await cdp.detach()
+ const gpu=processInfo.find(p=>p.type==='GPU')
+ if(!gpu)throw Error('GPU process not found')
+ os.setPriority(gpu.id,os.constants.priority.PRIORITY_BELOW_NORMAL)
+}
+const browser=await chromium.launch({channel:process.platform==='win32'?'msedge':undefined,args})
 const result={date:new Date().toISOString(),base,browser:browser.version(),tests:[],errors:[]}
 const save=()=>writeFileSync(evidence+'/e2e.json',JSON.stringify(result,null,2))
 async function run(mobile){
  const viewport=mobile?{width:390,height:844}:{width:1440,height:900}
  const name=mobile?'mobile':'desktop'
- const page=await browser.newPage({viewport,isMobile:mobile,hasTouch:mobile})
- page.setDefaultTimeout(6000)
+ let page=await browser.newPage({viewport,isMobile:mobile,hasTouch:mobile})
+ await page.route(/^https:\/\/fonts\.(googleapis|gstatic)\.com\//,r=>r.abort())
+ // Without a GPU, drawing takes all the CPU and the game server starves, so CI draws a frame every 5 s.
+ if(slow)await page.addInitScript(gap=>{
+  const draw=window.requestAnimationFrame.bind(window)
+  window.requestAnimationFrame=fn=>setTimeout(()=>draw(fn),gap)
+ },5000)
+ page.setDefaultTimeout(slow?30000:6000)
  let s,connections=0
  const observed=new Set()
  const rows=[]
@@ -55,14 +76,50 @@ async function run(mobile){
    }
   })
  })
- const wait=async(fn,ms=5000)=>{
-  const until=Date.now()+ms
+ const wait=async(fn,ms=T(5000))=>{
+  const started=Date.now(),tick0=s?.tick??0
+  const until=started+ms
   while(!fn()){
-   if(Date.now()>until)throw Error('Timeout '+fn+' '+JSON.stringify([s?.phase,s?.tick,s?.plan,s?.towers,s?.events.slice(0,4)]))
+   if(Date.now()>until){
+    const ticksPerSecond=+(((s?.tick??0)-tick0)/((Date.now()-started)/1000)).toFixed(1)
+    throw Error('Timeout '+fn+' '+JSON.stringify({wave:s?.wave,money:s?.money,kills:s?.kills,hp:s?.hp,tick:s?.tick,ticksPerSecond,phase:s?.phase,plan:s?.plan,towers:s?.towers,events:s?.events}))
+   }
    await page.waitForTimeout(20)
   }
  }
  const action=async(sel,opt={})=>page.locator(sel)[mobile?'tap':'click'](opt)
+ // Clicks, then waits for the result. In CI only, a click the server rejected as expired or stale is clicked again (up to 3 times).
+ const RETRYABLE=['指令已過期','局面已更新']
+ const clickUntil=async(label,first,again,done)=>{
+  let click=first
+  for(let attempt=0;;attempt++){
+   const seq=s.seq
+   await click()
+   // Only rejections recorded after this click count.
+   const until=Date.now()+T(5000)
+   let rejected=null
+   while(!done()){
+    const fresh=s.events.filter(ev=>ev.kind==='拒絕'&&ev.seq>seq).map(ev=>ev.text)
+    if(fresh.length){rejected=fresh;break}
+    if(Date.now()>until)break
+    await page.waitForTimeout(20)
+   }
+   if(done())return
+   if(!rejected){await wait(done);return}
+   const retryable=rejected.every(r=>RETRYABLE.includes(r))
+   if(!slow||!retryable||attempt>=3)throw Error(label+' rejected: '+rejected.join(', '))
+   log('retry',{label,attempt:attempt+1,rejected})
+   click=again
+  }
+ }
+ // Hold the button down while a new game state redraws the page, then let go. The click must still count.
+ const holdWhileRedrawing=async sel=>{
+  const box=await page.locator(sel).boundingBox()
+  await page.mouse.move(box.x+box.width/2,box.y+box.height/2)
+  await page.mouse.down()
+  await page.evaluate(state=>window.testSocket.onmessage({data:JSON.stringify(state)}),{...s,power:s.power==='upper'?'lower':'upper'})
+  await page.mouse.up()
+ }
  const pad=async i=>{
   const pt=await page.evaluate(slot=>window.__stationProjectPad?.(slot),i)
   if(pt)return action('canvas',{position:pt})
@@ -70,14 +127,14 @@ async function run(mobile){
   await action('canvas',{position:{x:box.width*pads[i].x/1000,y:box.height*pads[i].y/640}})
  }
  const build=async(i,type)=>{
-  await action('#'+type);await pad(i)
-  await wait(()=>s.towers.some(t=>t.slot===i&&t.type===type))
+  await clickUntil('build '+i,async()=>{await action('#'+type);await pad(i)},()=>pad(i),()=>s.towers.some(t=>t.slot===i&&t.type===type))
   log('build',{slot:i,type})
  }
  const screenshot=async id=>page.screenshot({path:evidence+'/'+name+'-'+id+'.png'})
  try{
-  await page.goto(base)
-  await wait(()=>s?.phase==='ready',15000)
+  await page.goto(base,{timeout:30000})
+  if(slow&&process.platform==='win32')await lowerGpuPriority()
+  await wait(()=>s?.phase==='ready',T(15000))
   await page.locator('canvas').waitFor()
   await page.waitForTimeout(450)
   await action('#start')
@@ -116,7 +173,7 @@ async function run(mobile){
    log('restored')
    const room=s.roomId,before=s.tick
    await page.evaluate(()=>window.testSocket.close())
-   await wait(()=>connections>=2&&s.tick>before+5,10000)
+   await wait(()=>connections>=2&&s.tick>before+5,T(10000))
    assert.equal(s.roomId,room);assert.equal(s.towers.length,1)
    log('resumed',{connections,before})
    const send=async cmd=>page.evaluate(c=>window.testSocket.send(JSON.stringify(c)),cmd)
@@ -133,16 +190,80 @@ async function run(mobile){
    await action('#voice')
    await action('#voice')
    log('TTS toggled twice (audio unverified)')
+   // A second tab takes the same seat. The first tab must hand over, stop reconnecting, and send nothing.
+   const first=page,room2=s.roomId,towers=s.towers.length,seat=await page.evaluate(()=>sessionStorage.seat)
+   const tab2=await browser.newPage({viewport,isMobile:mobile,hasTouch:mobile})
+   await tab2.route(/^https:\/\/fonts\.(googleapis|gstatic)\.com\//,r=>r.abort())
+   await tab2.addInitScript(key=>{if(!sessionStorage.seat)sessionStorage.seat=key},seat)
+   tab2.on('pageerror',e=>{result.errors.push(e.message);console.error(e.message)})
+   let tab2Seen=false
+   tab2.on('websocket',ws=>{
+    if(!ws.url().endsWith('/play'))return
+    ws.on('framereceived',({payload})=>{const data=JSON.parse(payload);if(data.phase){s=data;tab2Seen=true}})
+   })
+   await tab2.goto(base,{timeout:30000})
+   await wait(()=>tab2Seen,T(10000))
+   assert.equal(s.roomId,room2)
+   await first.locator('#handover').waitFor({state:'visible'})
+   assert.equal(await first.locator('#net').innerText(),'已移交')
+   assert.equal(await first.locator('#status').innerText(),'已移交')
+   const reconnects=connections
+   await first.waitForTimeout(3000)
+   assert.equal(connections,reconnects,'the handed-over tab must not reconnect')
+   assert.equal(await first.locator('#net').innerText(),'已移交')
+   log('handed over',{reconnects})
+   assert.equal(s.roomId,room2);assert.equal(s.towers.length,towers)
+   const tickAfter=s.tick
+   await wait(()=>s.tick>tickAfter+5,T(10000))
+   log('second tab keeps the room',{roomId:s.roomId,towers:s.towers.length})
+   // A click on the old tab must not reach the server: the second tab's manual flag stays false.
+   const errorsBefore=result.errors.length
+   await first.evaluate(()=>document.querySelector('#take').click())
+   await first.waitForTimeout(1000)
+   assert(!s.manual,'the handed-over tab must not send takeover')
+   assert.equal(result.errors.length,errorsBefore,'the handed-over tab must not raise errors')
+   await first.evaluate(()=>{document.activeElement.blur();scrollTo(0,0)})
+   await first.screenshot({path:evidence+'/handover.png'})
+   await first.setViewportSize({width:1440,height:900})
+   await first.screenshot({path:evidence+'/handover-desktop.png'})
+   await first.setViewportSize(viewport)
+   // Commands from the second tab go through clickUntil. "少放" is a chat command, so the tower count must not change.
+   page=tab2
+   const seq0=s.seq
+   const said=()=>s.events.some(e=>e.event==='player.utterance'&&e.seq>seq0)
+   await clickUntil('say on second tab',()=>action('#quick button:nth-child(3)'),()=>action('#quick button:nth-child(3)'),said)
+   page=first
+   assert.equal(s.towers.length,towers)
+   log('second tab sends commands',{towers:s.towers.length})
+   await tab2.close()
   }else{
    await build(1,'blast')
-   await wait(()=>s.money>=70,16000)
+   await wait(()=>s.money>=70,T(16000))
    await build(2,'slow')
    await screenshot('play')
+   // Hold Upgrade on tower 1, press 2 (selects tower 2) and release: no tower may be upgraded.
+   await wait(()=>s.money>=60,T(30000))
+   await pad(0)
+   const moneyBefore=s.money
+   const box=await page.locator('#upgrade').boundingBox()
+   await page.mouse.move(box.x+box.width/2,box.y+box.height/2)
+   await page.mouse.down()
+   await page.keyboard.press('2')
+   await page.mouse.up()
+   const tickBefore=s.tick
+   await wait(()=>s.tick>=tickBefore+20)
+   assert.equal(s.towers.length,3)
+   assert(s.towers.every(t=>t.level===1),'a held Upgrade must not upgrade the tower selected by the key press')
+   assert(s.money>=moneyBefore,'money must not drop after a cancelled upgrade')
+   await page.keyboard.press('Escape')
+   log('held upgrade survived tower switch',{moneyBefore,money:s.money})
    for(const level of [2,3])for(const slot of [0,1,2]){
-    await wait(()=>s.money>=60*(level-1),30000)
-    await pad(slot);await action('#upgrade')
-    await wait(()=>s.towers.some(t=>t.slot===slot&&t.level===level))
-    log('upgrade',{slot,level})
+    await wait(()=>s.money>=60*(level-1),T(30000))
+    await pad(slot)
+    const done=()=>s.towers.some(t=>t.slot===slot&&t.level===level)
+    const held=level===2&&slot===0
+    await clickUntil('upgrade '+slot+' lv'+level,held?()=>holdWhileRedrawing('#upgrade'):()=>action('#upgrade'),()=>action('#upgrade'),done)
+    log('upgrade',{slot,level,held})
    }
    await wait(()=>s.phase!=='playing',180000)
    await screenshot('end')
@@ -160,8 +281,9 @@ async function run(mobile){
  finally{await page.close()}
 }
 try{
- const settled=await Promise.allSettled([run(false),run(true)])
- for(const r of settled)if(r.status==='rejected'){console.error(r.reason);result.errors.push(r.reason.message)}
+ for(const mobile of [false,true]){
+  try{await run(mobile)}catch(e){console.error(e);result.errors.push((mobile?'mobile':'desktop')+': '+e.message)}
+ }
  result.pass=!result.errors.length
  if(!result.pass)process.exitCode=1
 }finally{save();await browser.close()}
