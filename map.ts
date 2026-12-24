@@ -464,6 +464,10 @@ export function mount(
   }
 
   applyCamera(0, 0.016, true)
+  // Pad hit meshes take their world matrix from the last frame drawn. Until the first frame
+  // is drawn, a click on a pad misses every one of them, so compute the matrices now.
+  camera.updateMatrixWorld()
+  scene.updateMatrixWorld()
   rafId = requestAnimationFrame(animate)
 
   // --- SHADER WARM-UP ---
