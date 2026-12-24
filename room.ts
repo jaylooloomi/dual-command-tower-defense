@@ -10,7 +10,7 @@ const n=z.number().int().nonnegative()
 const envelope=z.object({roomId:z.string(),commandId:z.string().min(1).max(128),basedOnSeq:n,expiresAtTick:n})
 const simple=<T extends string>(type:T)=>envelope.extend({type:z.literal(type)}).strict()
 export const commandSchema=z.discriminatedUnion('type',[
- simple('start').extend({guided:z.boolean().optional()}),simple('skip'),simple('retry'),simple('replay'),simple('takeover'),simple('auto'),
+ simple('start').extend({ridge:z.boolean().optional(),guided:z.boolean().optional()}),simple('skip'),simple('retry'),simple('replay'),simple('takeover'),simple('auto'),
  simple('build').extend({slot,tower:types}),simple('upgrade').extend({slot}),
  simple('say').extend({text:z.string().trim().min(1).max(120)}),
  simple('cast_skill').extend({lane:laneSchema}),simple('route_power').extend({lane:laneSchema}),
@@ -28,8 +28,8 @@ const weapons={
  slow:{cost:70,range:165,damage:6,delay:15,name:'減速塔'},
  blast:{cost:90,range:145,damage:16,delay:30,name:'範圍塔'}
 }
-function initial(){
- return {roomId:crypto.randomUUID(),seq:0,tick:0,revision:0,deadlineTick:0,
+function initial(ridge=false){
+ return {ridge,roomId:crypto.randomUUID(),seq:0,tick:0,revision:0,deadlineTick:0,
  coreHit:null as number|null,phase:'ready' as 'ready'|'playing'|'lost'|'won',guided:false,wave:1,hp:20,money:180,kills:0,manual:false,
  playerReroutes:0,reason:"",plan:null as Plan|null,remaining:16,towers:[] as Tower[],enemies:[] as Enemy[],
  events:[] as Entry[],power:null as Lane|null,skillReady:0,powerReady:0,
@@ -92,12 +92,14 @@ export class Room{
   if(c.basedOnSeq<earliest||c.basedOnSeq>s.seq)return reject('局面已更新')
   if(role==='agent'&&(s.manual||!['say','cast_skill','set_priority','route_power','plan_release'].includes(c.type)))return reject('越權或玩家已接管')
   if(role!=='agent'&&role!=='human')return reject('座位無效')
-  if(c.type==='retry'&&s.phase==='playing'&&s.wave===1){Object.assign(this,new Room(this.openingTicks));this.s.guided=true;this.s.phase='playing';this.open(true);return {ok:true}}
+  if(c.type==='retry'&&s.phase==='playing'&&s.wave===1){const ridge=s.ridge;Object.assign(this,new Room(this.openingTicks));this.s.ridge=ridge;this.s.guided=true;this.s.phase='playing';this.open(true);return {ok:true}}
   if(c.type==='start'||c.type==='replay'){
    if(c.type==='start'?s.phase!=='ready':!['lost','won'].includes(s.phase))return reject('無法開局')
    if(c.type==='replay'){
-    this.s=initial();this.seen.clear();this.serial=this.danger=0;this.small=false;this.requested=this.originalLane=undefined
+    this.s=initial(s.ridge);this.seen.clear();this.serial=this.danger=0;this.small=false;this.requested=this.originalLane=undefined
    }
+   // Old clients send no ridge flag; that means the first map.
+   if(c.type==='start')this.s.ridge=!!c.ridge
    this.s.guided=c.type==='start'&&!!c.guided;this.s.phase='playing';this.open(true);return {ok:true}
   }
   if(s.phase!=='playing')return reject('非作戰階段')
@@ -197,7 +199,7 @@ export class Room{
   if(s.plan&&s.tick>=s.plan.executeAtTick)this.release(s.plan)
   else if(!s.plan&&s.remaining&&s.tick>=s.deadlineTick)this.release({lane:'lower',batchSize:Math.min(2,s.remaining),waveId:s.wave,executeAtTick:s.tick})
   for(const e of s.enemies)e.p+=(e.slow>s.tick?.48:1)/(e.lane==='lower'?275:385)
-  const active=s.enemies.filter(e=>e.p>=0).map(e=>({e,...position(e.lane,e.p)}))
+  const active=s.enemies.filter(e=>e.p>=0).map(e=>({e,...position(e.lane,e.p,s.ridge)}))
   const danger=active.find(a=>a.e.hp>0&&a.e.p>.8)
   if(danger&&s.tick>=this.danger){
    this.danger=s.tick+100

@@ -23,7 +23,7 @@
           </svg>
         </div>
         <div class="brand-title">
-          <h1>雙路指揮<small>DUAL COMMAND // POLAR OUTPOST 07</small></h1>
+          <h1>雙路指揮<small id="brand-sub">DUAL COMMAND // POLAR OUTPOST 07</small></h1>
         </div>
         <span id="net">連線中</span>
       </div>
@@ -51,8 +51,8 @@
       <article class="battlefield-panel">
         <div class="strip top-telemetry">
           <div class="station-id">
-            <strong>極地中繼站</strong>
-            <small>STATION 07 · 3D TACTICAL</small>
+            <strong id="station-name">極地中繼站</strong>
+            <small id="station-tag">STATION 07 · 3D TACTICAL</small>
           </div>
           <div class="route-legend">
             <span class="leg-plan">┄ 預計</span>
@@ -84,9 +84,13 @@
           <!-- Start screen tactical mission overlay -->
           <div id="briefing" class="stage-overlay briefing-overlay">
             <div class="briefing-card">
-              <div class="briefing-kicker">STATION 07 // DEFENSE PROTOCOL</div>
-              <h2>極地中繼站防衛作戰</h2>
-              <p>你指揮 <strong>8 座防禦塔基座</strong> 與電力過載系統，<strong>岔口班長</strong> 負責即時分流上下路線與釋放批次。守住極地核心，撐過五波強襲。</p>
+              <div class="briefing-kicker" id="briefing-kicker">STATION 07 // DEFENSE PROTOCOL</div>
+              <h2 id="briefing-title">極地中繼站防衛作戰</h2>
+              <p id="briefing-lead">你指揮 <strong>8 座防禦塔基座</strong> 與電力過載系統，<strong>岔口班長</strong> 負責即時分流上下路線與釋放批次。守住極地核心，撐過五波強襲。</p>
+              <div class="map-picker" role="group" aria-label="選擇作戰地圖">
+                <button type="button" class="tool-btn map-option active" data-map="ice" aria-pressed="true">極地中繼站 · STATION 07</button>
+                <button type="button" class="tool-btn map-option" data-map="ridge" aria-pressed="false">暮光裂谷 · STATION 08</button>
+              </div>
               <div class="briefing-pills">
                 <span><strong>Q / W / E</strong> 切換砲塔</span>
                 <span><strong>1–8</strong> 快捷部署</span>

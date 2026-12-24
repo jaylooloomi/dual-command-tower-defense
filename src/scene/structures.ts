@@ -586,7 +586,7 @@ export function createStationStructures(
   }
 
   // Diegetic holographic Core label hovering cleanly above
-  const coreSprite = createTextSprite('極地核心', 'RELAY CORE', '#58ffda', 7.8, 2.9)
+  const coreSprite = createTextSprite(map.id === 'ridge' ? '裂谷核心' : '極地核心', 'RELAY CORE', '#58ffda', 7.8, 2.9)
   coreSprite.position.set(0, 8.6, 0)
   coreGroup.add(coreSprite)
   group.add(coreGroup)

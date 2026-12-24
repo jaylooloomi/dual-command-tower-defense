@@ -1,13 +1,13 @@
 import {Room} from './room.ts'
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
-function fixture(){
+function fixture(ridge=false){
  const room=new Room()
  const s=room.s
  const packet=(type:string,args={})=>({roomId:s.roomId,commandId:crypto.randomUUID(),expiresAtTick:s.tick+200,basedOnSeq:s.seq,type,...args})
  const human=(type:string,args={})=>assert.deepEqual(room.command('human',packet(type,args)),{ok:true})
  const advance=(n:number)=>{for(let i=0;i<n;i++)room.tick()}
- human('start')
+ human('start',{ridge})
  return {room,s,packet,human,advance}
 }
 test('count only executed player changes, including manual control',()=>{
@@ -165,15 +165,15 @@ test('slow hit preserves a longer pulse, then extends it when the tower lasts lo
  assert.equal(s.towers[0].shot,530)
  assert.equal(s.enemies[0].slow,580)
 })
-import {position,routes} from './geometry.ts'
-for(const lane of ['upper','lower'] as const){
- test('every waypoint '+lane,()=>{
-  const points=routes[lane]
+import {position,routes,ridge} from './geometry.ts'
+for(const second of [false,true])for(const lane of ['upper','lower'] as const){
+ test('every waypoint '+lane+' ridge='+second,()=>{
+  const points=(second?ridge:routes)[lane]
   const lengths=points.slice(1).map(([x,y],i)=>Math.hypot(x-points[i][0],y-points[i][1]))
   const total=lengths.reduce((a,b)=>a+b,0)
   let distance=0
   points.forEach(([x,y],i)=>{
-   const point=position(lane,distance/total)
+   const point=position(lane,distance/total,second)
    assert(Math.hypot(point.x-x,point.y-y)<1e-6)
    distance+=lengths[i]||0
   })
@@ -181,10 +181,47 @@ for(const lane of ['upper','lower'] as const){
   assert.deepEqual(points.at(-1),[850,330])
  })
 }
-test('opening tolerates misplaced tower',()=>{
- const {s,human,advance}=fixture()
- human('build',{slot:5,tower:'gun'})
- human('build',{slot:0,tower:'blast'})
- advance(1600)
- assert(s.wave>1&&s.hp>0)
+test('opening tolerates misplaced tower on each map',()=>{
+ for(const ridge of [false,true]){
+  const {s,human,advance}=fixture(ridge)
+  assert.equal(s.ridge,ridge)
+  human('build',{slot:5,tower:'gun'})
+  human('build',{slot:0,tower:'blast'})
+  advance(1600)
+  assert(s.wave>1&&s.hp>0)
+ }
+})
+test('map flag survives retry and replay, and old start messages mean the first map',()=>{
+ const {room,advance}=fixture(true)
+ // retry replaces the room state, so build packets from the live state each time
+ const send=(type:string)=>assert.deepEqual(room.command('human',{type,roomId:room.s.roomId,commandId:crypto.randomUUID(),expiresAtTick:room.s.tick+200,basedOnSeq:room.s.seq}),{ok:true})
+ send('retry')
+ assert.equal(room.s.ridge,true)
+ room.s.hp=0
+ advance(1)
+ assert.equal(room.s.phase,'lost')
+ send('replay')
+ assert.equal(room.s.ridge,true)
+ const legacy=new Room()
+ assert.deepEqual(legacy.command('human',{type:'start',roomId:legacy.s.roomId,commandId:'legacy',basedOnSeq:0,expiresAtTick:20}),{ok:true})
+ assert.equal(legacy.s.ridge,false)
+})
+test('rule mode wins five waves on 暮光裂谷 with towers',()=>{
+ const {s,human,advance}=fixture(true)
+ // Lower-lane pads only: this placement is the one that wins on the ridge route.
+ human('build',{slot:2,tower:'gun'})
+ human('build',{slot:1,tower:'blast'})
+ for(let i=0;i<12000&&s.phase==='playing';i++){
+  if(!s.towers[2]&&s.money>=70)human('build',{slot:0,tower:'slow'})
+  const tower=s.towers.find(t=>t.level===1)??s.towers.find(t=>t.level===2)
+  if(tower&&s.money>=tower.level*60)human('upgrade',{slot:tower.slot})
+  advance(1)
+ }
+ assert.equal(s.phase,'won')
+ assert.equal(s.wave,5)
+})
+test('rule mode loses on 暮光裂谷 without towers',()=>{
+ const {s,advance}=fixture(true)
+ advance(12000)
+ assert.equal(s.phase,'lost')
 })
