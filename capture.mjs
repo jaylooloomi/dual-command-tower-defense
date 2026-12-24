@@ -1,4 +1,4 @@
-﻿import {Room} from './room.ts'
+import {Room} from './room.ts'
 import {chromium} from 'playwright'
 import {spawn} from 'node:child_process'
 import {once} from 'node:events'
@@ -50,7 +50,7 @@ function armorScore(s){
 // ctx.relaxSlow lets a slowed boss through when no unslowed tick exists.
 function bossScore(s,ctx){
  if(s.wave!==5||s.phase!=='playing')return -1
- const boss=s.enemies.find(e=>e.boss&&e.hp>0&&e.p>.3&&e.p<.65)
+ const boss=s.enemies.find(e=>e.boss&&e.hp>0&&e.p>.3&&e.p<.7)
  if(!boss)return -1
  if(ctx.hit)return -1
  if(!ctx.relaxSlow&&ctx.slowed)return -1
