@@ -56,6 +56,73 @@ test('a 2048-byte frame is accepted; a 2049-byte frame disconnects only its send
  assert((await snapshot()).tick>live.tick)
 })
 
+test('16 rooms fit and the 17th is refused; a lost room replays and returns to the briefing on the same connection',{timeout:120000},async t=>{
+ const port=String(27000+process.pid%20000)
+ const host='127.0.0.1:'+port
+ // Fast ticks: 90 game seconds is 1800 ticks, a few seconds of wall time at this speed.
+ const server=spawn(process.execPath,['server.ts'],{env:{...process.env,RULES_ONLY:'1',PORT:port,TEST_SPEED:'10'}})
+ t.after(()=>{server.kill()})
+ await once(server.stdout,'data')
+ const sockets:WebSocket[]=[]
+ t.after(()=>{for(const ws of sockets)ws.terminate()})
+ const sleep=(ms:number)=>new Promise(r=>setTimeout(r,ms))
+ async function until<T>(check:()=>T|undefined|false,label:string,ms=60000):Promise<T>{
+  const end=Date.now()+ms
+  while(Date.now()<end){const v=check();if(v)return v as T;await sleep(10)}
+  throw new Error('timed out waiting for '+label)
+ }
+ // Keeps the latest room state and the join key that the server sends first.
+ async function connect(){
+  const ws=new WebSocket('ws://'+host+'/play',{origin:'http://'+host})
+  sockets.push(ws)
+  const client={ws,key:'',state:null as any,closed:false,seq:0}
+  ws.on('message',data=>{const m=JSON.parse(String(data));if('key' in m)client.key=m.key;else client.state=m})
+  ws.on('close',()=>{client.closed=true})
+  await once(ws,'open')
+  ws.send(JSON.stringify({resume:''}))
+  await until(()=>client.key||client.closed,'join')
+  return client
+ }
+ const command=(c:any,type:string,extra:object={})=>{
+  c.seq++
+  c.ws.send(JSON.stringify({type,commandId:type+c.seq,roomId:c.state.roomId,basedOnSeq:c.state.seq,expiresAtTick:c.state.tick+1000,...extra}))
+ }
+
+ const rooms:any[]=[]
+ for(let i=0;i<16;i++){
+  const c=await connect()
+  assert.ok(c.key,'room '+(i+1)+' must be accepted')
+  rooms.push(c)
+ }
+ for(const c of rooms)await until(()=>c.state,'first state')
+ const refused=await connect().catch(()=>null)
+ await until(()=>refused?.closed,'17th connection closed')
+ assert.equal(refused?.key,'','the 17th room must not receive a key')
+
+ const main=rooms[0]
+ await until(()=>main.state?.phase==='ready','briefing')
+ const ridgeBefore=main.state.ridge
+ command(main,'start',{ridge:false})
+ await until(()=>main.state.phase==='playing','playing')
+ const loseWithoutTowers=async()=>{await until(()=>main.state.phase==='lost'||main.state.phase==='won','loss',90000);return main.state}
+ assert.equal((await loseWithoutTowers()).phase,'lost')
+
+ // Replay after a loss keeps the same connection and starts the same map again.
+ command(main,'replay')
+ await until(()=>main.state.phase==='playing','replay playing')
+ assert.equal(main.ws.readyState,1)
+ assert.equal(main.state.ridge,ridgeBefore)
+ assert.equal((await loseWithoutTowers()).phase,'lost')
+
+ // Lobby after a loss returns the same connection to the briefing, not a new room.
+ command(main,'lobby')
+ await until(()=>main.state.phase==='ready','lobby ready')
+ assert.equal(main.ws.readyState,1,'the connection must stay open')
+ assert.equal(main.state.ridge,ridgeBefore,'the same map must be kept')
+ assert.equal(main.state.phase,'ready')
+ for(const c of rooms.slice(1))assert.equal(c.ws.readyState,1,'other rooms must stay connected')
+})
+
 // Seat rules over real sockets. Each test starts its own server.
 async function startServer(t:any,env:Record<string,string>={}){
  const port=String(30000+Math.floor(Math.random()*20000))

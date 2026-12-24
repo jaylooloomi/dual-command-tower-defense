@@ -43,7 +43,8 @@ export function mount(
   el: HTMLElement,
   map: SceneMap,
   onPad: (id: number) => void,
-  onHover?: (id: number | null) => void
+  onHover: ((id: number | null) => void) | undefined,
+  canvasLabel: string
 ): StationController {
   el.innerHTML = ''
   const palette = map.palette
@@ -73,7 +74,7 @@ export function mount(
   canvas.style.width = '100%'
   canvas.style.height = '100%'
   canvas.style.display = 'block'
-  canvas.setAttribute('aria-label', '極地中繼站 3D 戰術場域，點選加號建造防禦塔，右鍵拖曳旋轉視角')
+  canvas.setAttribute('aria-label', canvasLabel)
   el.appendChild(canvas)
 
   // Scene & Polar Twilight Atmosphere
@@ -448,6 +449,10 @@ export function mount(
   }
 
   applyCamera(0, 0.016, true)
+  // Pad hit meshes take their world matrix from the last frame drawn. Until the first frame
+  // is drawn, a click on a pad misses every one of them, so compute the matrices now.
+  camera.updateMatrixWorld()
+  scene.updateMatrixWorld()
   rafId = requestAnimationFrame(animate)
 
   function projectPadToViewport(slot: number): { x: number; y: number } | null {

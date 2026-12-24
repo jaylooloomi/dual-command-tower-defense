@@ -51,6 +51,8 @@ http.on('upgrade',(req,socket,head)=>{
  ws.on('error',()=>{detach();ws.terminate()})
  ws.on('close',detach)
  ws.on('message',data=>{
+ // A socket the server already closed (e.g. refused with 4001) may still deliver a late frame. Ignore it, so it cannot open a room.
+ if(ws.readyState!==ws.OPEN)return
  try{
  const msg=JSON.parse(data.toString())
  if(!session){
