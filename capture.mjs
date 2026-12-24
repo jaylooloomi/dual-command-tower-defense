@@ -41,12 +41,14 @@ function armorScore(s){
  return heavy>=2&&normal>=2?heavy*3+normal:-1
 }
 
-// Icebreaker shot: the boss is alive in the middle of its route; more units on screen make the scene clearer.
+// Icebreaker shot: the boss is alive in the middle of its route. The batch spawns the boss last, so it trails the others;
+// a tick where nothing else is near it keeps its name and bar readable, and the middle of the route is preferred.
 function bossScore(s){
  if(s.wave!==5||s.phase!=='playing')return -1
- const boss=s.enemies.find(e=>e.boss&&e.hp>0&&e.p>.3&&e.p<.6)
+ const boss=s.enemies.find(e=>e.boss&&e.hp>0&&e.p>.3&&e.p<.65)
  if(!boss)return -1
- return onRoute(s).length
+ const near=onRoute(s).filter(e=>e!==boss&&Math.abs(e.p-boss.p)<.1).length
+ return near===0?1000-Math.abs(boss.p-.5)*100:-near
 }
 
 // One deterministic play. Yields the room state after every tick. Commands follow the same rules as balance.mjs.
