@@ -644,6 +644,11 @@ export function createTowersSystem(textures: ProceduralTextures): TowersHandle {
       const ring = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), rangeRing.material)
       ring.rotation.x = -Math.PI / 2
       g.add(ring)
+      // Pad overlays start hidden, so the scene pass would skip them; they share the live materials.
+      for (const node of padNodes) {
+        g.add(new THREE.Mesh(node.tutorialBeam.geometry, node.tutorialBeam.material))
+        g.add(new THREE.Mesh(node.overdriveRing.geometry, node.overdriveRing.material))
+      }
       return g
     },
     getPadWorldPosition(slot: number) {

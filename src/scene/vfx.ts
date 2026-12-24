@@ -67,11 +67,16 @@ export interface VfxHandle {
   spawnPowerSurge: (lane: 'upper' | 'lower') => void
   spawnCoreBreach: (onShake?: (amt: number) => void) => void
   spawnFloatingLabel: (pos: THREE.Vector3, text: string, color: string) => void
+  /** Reduced motion: snow hidden, debris a third, no flash light. Gameplay effects (beams, rings, labels) stay. */
+  setCalm: (calm: boolean) => void
+  /** One of every effect material, for shader warm-up before the first shot. */
+  warmup: () => THREE.Group
   update: (time: number, dt: number) => void
 }
 
 export function createVfxSystem(textures: ProceduralTextures, map: SceneMap): VfxHandle {
   const group = new THREE.Group()
+  let calm = false
 
   const beams: BeamFx[] = []
   const shockwaves: ShockwaveFx[] = []
@@ -142,6 +147,8 @@ export function createVfxSystem(textures: ProceduralTextures, map: SceneMap): Vf
   const snowUniforms = {
     uTime: { value: 0 },
     uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) },
+    // Switched off, not hidden: a hidden snow layer would not be compiled by the warm-up pass.
+    uAmount: { value: 1 },
   }
   const snowMat = new THREE.ShaderMaterial({
     transparent: true,
@@ -169,12 +176,13 @@ export function createVfxSystem(textures: ProceduralTextures, map: SceneMap): Vf
       }
     `,
     fragmentShader: `
+      uniform float uAmount;
       varying float vAlpha;
       void main() {
         float d = length(gl_PointCoord - vec2(0.5));
         if (d > 0.5) discard;
         float soft = smoothstep(0.5, 0.08, d);
-        gl_FragColor = vec4(0.84, 0.96, 1.0, soft * vAlpha);
+        gl_FragColor = vec4(0.84, 0.96, 1.0, soft * vAlpha * uAmount);
       }
     `,
   })
@@ -183,6 +191,7 @@ export function createVfxSystem(textures: ProceduralTextures, map: SceneMap): Vf
   group.add(snowPoints)
 
   function triggerFlash(pos: THREE.Vector3, color: number, intensity: number) {
+    if (calm) return
     if (intensity >= flashIntensity) {
       flashLight.position.set(pos.x, pos.y + 1.5, pos.z)
       flashLight.color.setHex(color)
@@ -245,6 +254,7 @@ export function createVfxSystem(textures: ProceduralTextures, map: SceneMap): Vf
   ) {
     // Cap total active particles for rock-solid 60fps even in intense Wave 5 battles
     if (particles.length > 220) count = Math.min(count, 4)
+    if (calm) count = Math.max(1, Math.round(count / 3))
     for (let i = 0; i < count; i++) {
       const mat = new THREE.MeshBasicMaterial({
         color,
@@ -347,6 +357,32 @@ export function createVfxSystem(textures: ProceduralTextures, map: SceneMap): Vf
           onImpact: (p) => spawnBlastImpact(p, onShake),
         })
       }
+    },
+    setCalm(next) {
+      calm = next
+      snowUniforms.uAmount.value = next ? 0 : 1
+    },
+    warmup() {
+      const g = new THREE.Group()
+      const additive = { transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }
+      g.add(new THREE.Mesh(beamGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, opacity: 0.95, ...additive })))
+      g.add(new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ opacity: 0.92, side: THREE.DoubleSide, ...additive })))
+      g.add(new THREE.Mesh(sphereGeo, new THREE.MeshBasicMaterial({ opacity: 0.45, side: THREE.DoubleSide, ...additive })))
+      g.add(new THREE.Mesh(boxGeo, new THREE.MeshBasicMaterial({ opacity: 1, ...additive })))
+      g.add(new THREE.Mesh(shardGeo, new THREE.MeshBasicMaterial({ opacity: 1, ...additive })))
+      g.add(new THREE.Mesh(buildRingGeo, new THREE.MeshBasicMaterial({ opacity: 0.95, ...additive })))
+      g.add(new THREE.Mesh(shellGeo, new THREE.MeshBasicMaterial({ color: 0xffb347 })))
+      g.add(
+        new THREE.Sprite(
+          new THREE.SpriteMaterial({
+            map: getLabelTexture('+5 ⬡', '#62ffe4'),
+            transparent: true,
+            depthTest: false,
+            depthWrite: false,
+          })
+        )
+      )
+      return g
     },
     spawnHitSparks(pos, color = 0xffdf99, scale = 1) {
       addParticleBurst(pos, color, 4, 6.5 * scale, 0.26, 20, false, 0.55 * scale)

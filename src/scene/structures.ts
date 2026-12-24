@@ -35,6 +35,8 @@ export interface StructuresHandle {
       upperReleased: boolean
       lowerReleased: boolean
       manual: boolean
+      /** Reduced motion: freeze ambient animation (fans, pulses, spin). Gameplay state still updates. */
+      calm?: boolean
     }
   ) => void
   triggerCoreDamage: () => void
@@ -732,7 +734,9 @@ export function createStationStructures(
     triggerCoreDamage() {
       coreHitFlash = 1.0
     },
-    update(time, dt, state) {
+    update(realTime, dt, state) {
+      // Reduced motion: ambient clocks stop (aurora-like pulses, spin, radar) while telemetry still updates.
+      const time = state.calm ? 0 : realTime
       // Smooth route telemetry transitions
       const lerpRate = Math.min(1, dt * 7.5)
       smoothUpperRel += ((state.upperReleased ? 1 : 0) - smoothUpperRel) * lerpRate
@@ -804,8 +808,10 @@ export function createStationStructures(
       }
 
       // Cooling fans & polar radar dish
-      for (const fan of coolingFans) fan.rotation.y += dt * 4.8
-      for (const fan of hangarFans) fan.rotation.y += dt * 3.2
+      if (!state.calm) {
+        for (const fan of coolingFans) fan.rotation.y += dt * 4.8
+        for (const fan of hangarFans) fan.rotation.y += dt * 3.2
+      }
       if (radarDish) radarDish.rotation.y = Math.sin(time * 0.65) * 1.45 - 0.6
     },
   }

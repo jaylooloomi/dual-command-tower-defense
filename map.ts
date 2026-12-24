@@ -16,10 +16,15 @@ import { audio } from './src/audio'
 export type CameraPreset = 'tactical' | 'top' | 'cinematic'
 
 export interface StationController {
-  update: (state: any, selected: number | null, buildType: TowerType) => void
+  /** `preview` is the Shift+digit range preview pad, or null. */
+  update: (state: any, selected: number | null, buildType: TowerType, preview?: number | null) => void
   setCameraPreset: (preset: CameraPreset) => void
   resetCamera: () => void
   setBloom: (enabled: boolean) => void
+  /** Reduced motion (`true`): no camera drift or shake, snow and debris reduced, ambient animation frozen. */
+  setMotion: (calm: boolean) => void
+  /** Resolves once every effect program has been compiled, so the first shot or explosion does not stall. */
+  ready: Promise<void>
   projectPadToViewport: (slot: number) => { x: number; y: number } | null
   dispose: () => void
 }
@@ -149,12 +154,15 @@ export function mount(
   const poseCur: SphericalPose = { ...CAMERA_PRESETS.tactical }
   const poseGoal: SphericalPose = { ...CAMERA_PRESETS.tactical }
   let shakeAmp = 0
+  let calm = false
   const triggerShake = (amt: number) => {
+    if (calm) return
     shakeAmp = Math.min(1.25, Math.max(shakeAmp, amt))
   }
 
   function applyCamera(time: number, dt: number, isReady: boolean) {
-    const smooth = Math.min(1, dt * 6.5)
+    // Reduced motion snaps to the goal pose: no easing, no drift, no shake.
+    const smooth = calm ? 1 : Math.min(1, dt * 6.5)
     poseCur.theta += (poseGoal.theta - poseCur.theta) * smooth
     poseCur.phi += (poseGoal.phi - poseCur.phi) * smooth
     poseCur.radius += (poseGoal.radius - poseCur.radius) * smooth
@@ -163,12 +171,14 @@ export function mount(
     poseCur.targetZ += (poseGoal.targetZ - poseCur.targetZ) * smooth
 
     // Subtle atmospheric camera breathing on ready screen or cinematic view
-    const driftTheta = isReady
+    const driftTheta = calm
+      ? 0
+      : isReady
       ? Math.sin(time * 0.24) * 0.08
       : activePreset === 'cinematic'
       ? Math.sin(time * 0.28) * 0.12
       : 0
-    const driftPhi = isReady ? Math.cos(time * 0.19) * 0.025 : 0
+    const driftPhi = !calm && isReady ? Math.cos(time * 0.19) * 0.025 : 0
 
     const theta = poseCur.theta + driftTheta
     const phi = THREE.MathUtils.clamp(poseCur.phi + driftPhi, 0.1, 1.18)
@@ -180,6 +190,7 @@ export function mount(
     let cz = poseCur.targetZ + r * sinPhi * Math.cos(theta)
 
     // Damped procedural screen shake
+    if (calm) shakeAmp = 0
     if (shakeAmp > 0.004) {
       shakeAmp *= Math.pow(0.008, dt)
       const s = shakeAmp * 0.95
@@ -305,6 +316,7 @@ export function mount(
   let latestState: any = { phase: 'ready', wave: 1, tick: 0, hp: 20, towers: [], enemies: [] }
   let selectedSlot: number | null = null
   let currentBuildType: TowerType = 'gun'
+  let previewSlot: number | null = null
 
   let prevRoomId = ''
   let prevHp = 20
@@ -380,6 +392,7 @@ export function mount(
       s.towers || [],
       {
         selected: selectedSlot,
+        preview: previewSlot,
         hovered: hoveredPad,
         buildType: currentBuildType,
         tutorialHint,
@@ -413,7 +426,9 @@ export function mount(
     const isReady = s.phase === 'ready'
 
     applyCamera(elapsed, dt, isReady)
-    terrain.update(elapsed)
+    // Reduced motion freezes the shader clocks (aurora, scan sweep, pulses) at zero; gameplay positions keep moving.
+    const motionClock = calm ? 0 : elapsed
+    terrain.update(motionClock)
 
     const enemyList = (s.enemies || []).filter((e: any) => e.p >= 0)
     const last = s.last
@@ -428,6 +443,7 @@ export function mount(
     const activeLane: 'upper' | 'lower' | null = last?.lane ?? plannedLane
 
     structures.update(elapsed, dt, {
+      calm,
       hp: s.hp ?? 20,
       power: s.power ?? null,
       activeLane,
@@ -450,6 +466,45 @@ export function mount(
   applyCamera(0, 0.016, true)
   rafId = requestAnimationFrame(animate)
 
+  // --- SHADER WARM-UP ---
+  // three.js links a shader program the first time a material needs it, and that frame stalls. Compile every kind of
+  // object that can appear later, one part per step, yielding to the browser between steps so the start panel paints.
+  const warmParts = [towers.warmup(), enemies.warmup(), vfx.warmup()]
+  const warmRoot = new THREE.Group()
+  warmRoot.visible = false
+  warmRoot.add(...warmParts)
+  scene.add(warmRoot)
+  // Kept hidden in the scene instead of removed and disposed: three.js frees a program when its last material goes,
+  // so disposing the warm-up materials would make the first real use link the program again.
+  let resolveReady!: () => void
+  const ready = new Promise<void>((resolve) => (resolveReady = resolve))
+  const yieldToBrowser = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
+  async function warmShaders() {
+    // Let the start panel paint before the first compile step.
+    await yieldToBrowser()
+    // With bloom on, the scene is drawn into the composer's buffer, which links different programs, so both variants
+    // are warmed: the one in use first, then the other one for a later bloom toggle.
+    for (const useBloom of bloomEnabled ? [true, false] : [false, true]) {
+      for (const part of warmParts) {
+        if (disposed) return resolveReady()
+        for (const p of warmParts) p.visible = p === part
+        warmRoot.visible = true
+        renderer.setRenderTarget(useBloom ? composer.readBuffer : null)
+        renderer.compile(scene, camera)
+        renderer.setRenderTarget(null)
+        warmRoot.visible = false
+        await yieldToBrowser()
+      }
+      // One real frame per variant: the bloom and output passes and the shadow maps link on their first render.
+      if (disposed) return resolveReady()
+      if (useBloom) composer.render()
+      else renderer.render(scene, camera)
+      await yieldToBrowser()
+    }
+    resolveReady()
+  }
+  void warmShaders()
+
   function projectPadToViewport(slot: number): { x: number; y: number } | null {
     const pad = WORLD_PADS[slot]
     if (!pad) return null
@@ -468,12 +523,18 @@ export function mount(
     projectPadToViewport
 
   return {
-    update(state, selected, buildType) {
+    update(state, selected, buildType, preview = null) {
       latestState = state
       selectedSlot = selected
       currentBuildType = buildType
+      previewSlot = preview
       syncSceneFromState()
     },
+    setMotion(low) {
+      calm = low
+      vfx.setCalm(low)
+    },
+    ready,
     setCameraPreset(preset) {
       activePreset = preset
       Object.assign(poseGoal, CAMERA_PRESETS[preset])
@@ -491,6 +552,7 @@ export function mount(
     dispose() {
       if (disposed) return
       disposed = true
+      resolveReady()
       cancelAnimationFrame(rafId)
       resizeObserver.disconnect()
       canvas.removeEventListener('contextmenu', onContextMenu)

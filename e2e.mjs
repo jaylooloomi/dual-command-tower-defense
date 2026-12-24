@@ -1,5 +1,5 @@
 import {chromium} from 'playwright'
-import {mkdirSync,writeFileSync} from 'node:fs'
+import {mkdirSync,readFileSync,writeFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
 import os from 'node:os'
 import {pads} from './geometry.ts'
@@ -28,10 +28,17 @@ async function run(mobile){
  const name=mobile?'mobile':'desktop'
  const page=await browser.newPage({viewport,isMobile:mobile,hasTouch:mobile})
  await page.route(/^https:\/\/fonts\.(googleapis|gstatic)\.com\//,r=>r.abort())
- // Without a GPU, drawing takes all the CPU and the game server starves, so CI draws a frame every 5 s.
+ // Without a GPU, drawing takes all the CPU and the game server starves, so CI draws a frame every 5 s,
+ // unless drawFrames(n) asks for n frames at full speed. window.framesRun counts the frames the game actually drew.
  if(slow)await page.addInitScript(gap=>{
   const draw=window.requestAnimationFrame.bind(window)
-  window.requestAnimationFrame=fn=>setTimeout(()=>draw(fn),gap)
+  window.fastFrames=0
+  window.framesRun=0
+  window.requestAnimationFrame=fn=>{
+   const frame=t=>{window.framesRun++;fn(t)}
+   if(window.fastFrames>0){window.fastFrames--;return draw(frame)}
+   return setTimeout(()=>draw(frame),gap)
+  }
  },5000)
  page.setDefaultTimeout(slow?30000:6000)
  let s,connections=0
@@ -88,6 +95,14 @@ async function run(mobile){
   }
  }
  const action=async(sel,opt={})=>page.locator(sel)[mobile?'tap':'click'](opt)
+ // Draws n frames before returning. The game moves at most 0.05 s per frame, so a screenshot or camera check
+ // needs real frames. Locally it only waits.
+ const drawFrames=async n=>{
+  if(!slow)return page.waitForTimeout(1500)
+  const from=await page.evaluate(()=>window.framesRun)
+  await page.evaluate(n=>{window.fastFrames=n},n)
+  await page.waitForFunction(([from,n])=>window.framesRun>=from+n,[from,n],{timeout:T(120000),polling:100})
+ }
  // Clicks, then waits for the result. In CI only, a click the server rejected as expired or stale is clicked again (up to 3 times).
  const RETRYABLE=['指令已過期','局面已更新']
  const clickUntil=async(label,first,again,done)=>{
@@ -132,7 +147,7 @@ async function run(mobile){
  }
  const screenshot=async id=>page.screenshot({path:evidence+'/'+name+'-'+id+'.png'})
  try{
-  await page.goto(base,{timeout:30000})
+  await page.goto(mobile?base:base+'/?playtest',{timeout:30000})
   if(slow&&process.platform==='win32')await lowerGpuPriority()
   await wait(()=>s?.phase==='ready',T(15000))
   await page.locator('canvas').waitFor()
@@ -195,6 +210,47 @@ async function run(mobile){
    await wait(()=>s.money>=70,T(16000))
    await build(2,'slow')
    await screenshot('play')
+   // Shift+5 previews the range of the picked type on an empty pad: no money spent, no tower added, hint says so.
+   const hint=()=>page.locator('#hint').innerText()
+   const until=async(fn,ms=T(5000))=>{
+    const end=Date.now()+ms
+    while(!(await fn())){
+     if(Date.now()>end)throw Error('Timeout hint '+await hint())
+     await page.waitForTimeout(50)
+    }
+   }
+   const money=s.money,towers=s.towers.length
+   await page.keyboard.press('Shift+Digit5')
+   await until(async()=>(await hint()).includes('射程'))
+   assert(s.money>=money&&s.towers.length===towers,'range preview must not build')
+   await drawFrames(3)
+   log('range preview',{slot:5,money,towers,hint:await hint()})
+   await screenshot('range-preview')
+   await page.keyboard.press('Escape')
+   await until(async()=>!(await hint()).includes('射程'))
+   log('range preview cancelled',{hint:await hint()})
+   // Reduced motion: the toolbar switch stores the choice, and it survives a reload.
+   await action('#motion-toggle')
+   assert.equal(await page.evaluate(()=>localStorage.motion),'low')
+   await drawFrames(3)
+   await screenshot('motion-low')
+   // With motion reduced a camera switch lands in its new place on the next frame, with no easing.
+   await action('[data-cam="top"]')
+   await drawFrames(1)
+   const quick=await page.evaluate(()=>window.__stationProjectPad(0))
+   await drawFrames(3)
+   const settled=await page.evaluate(()=>window.__stationProjectPad(0))
+   assert(Math.abs(quick.x-settled.x)<2&&Math.abs(quick.y-settled.y)<2,'camera eased instead of jumping')
+   log('camera jumped in one frame',{quick,settled})
+   await action('[data-cam="tactical"]')
+   s=undefined
+   await page.reload({timeout:30000})
+   await wait(()=>s?.phase==='playing',T(15000))
+   assert.equal(await page.evaluate(()=>localStorage.motion),'low')
+   assert.equal((await page.locator('#motion-toggle').innerText()).trim(),'動態 關')
+   await action('#motion-toggle')
+   assert.equal(await page.evaluate(()=>localStorage.motion),'full')
+   log('motion switch kept across reload')
    for(const level of [2,3])for(const slot of [0,1,2]){
     await wait(()=>s.money>=60*(level-1),T(30000))
     await pad(slot)
@@ -208,6 +264,19 @@ async function run(mobile){
    log('settlement',{phase:s.phase,hp:s.hp,kills:s.kills,seconds:s.tick/20})
    assert.equal(s.phase,'won')
    assert.equal(observed.size,5)
+   // Export the local playtest log; the last session is this match (a reload opens a new entry for the same match).
+   const [download]=await Promise.all([page.waitForEvent('download'),action('#playtest-export')])
+   const file=evidence+'/playtest.json'
+   await download.saveAs(file)
+   const text=readFileSync(file,'utf8')
+   const last=JSON.parse(text).at(-1)
+   assert.equal(last.ended,true)
+   assert.equal(last.phase,'won')
+   assert.equal(last.wave,5)
+   assert.equal(last.built,true)
+   assert.equal(last.automated,true)
+   assert.doesNotMatch(text,/少放|上路|下路|班長|走上路|走下路/)
+   log('playtest export',{sessions:JSON.parse(text).length,last:{phase:last.phase,wave:last.wave,inputs:last.inputs}})
    // Back to the briefing from the settlement; the picker keeps the map we just played
    await action('#debrief-switch')
    await wait(()=>s.phase==='ready')

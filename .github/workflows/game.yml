@@ -2,7 +2,7 @@ name: game
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, merge-5-controls]  # TEMP: remove merge-5-controls before the PR 5 handoff
 permissions:
   contents: read
 jobs:
@@ -23,6 +23,7 @@ jobs:
       - run: npm run check
       - if: runner.os == 'Linux'
         run: npx playwright install --with-deps chromium
+      - run: npm run test:scene
       - run: npm run test:e2e
       - uses: actions/upload-artifact@v4
         if: always()
