@@ -2,7 +2,7 @@ name: game
 on:
   pull_request:
   push:
-    branches: [main, merge-6-package] # TEMPORARY: remove this branch before reporting stage 1
+    branches: [main]
 permissions:
   contents: read
 jobs:
