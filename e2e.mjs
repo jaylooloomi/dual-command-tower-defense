@@ -95,14 +95,21 @@ async function run(mobile){
   for(let attempt=0;;attempt++){
    const seq=s.seq
    await click()
-   try{await wait(done);return}
-   catch(e){
-    const rejected=s.events.filter(ev=>ev.kind==='拒絕'&&ev.seq>seq).map(ev=>ev.text)
-    const retryable=rejected.length>0&&rejected.every(r=>RETRYABLE.includes(r))
-    if(!slow||!retryable||attempt>=3)throw e
-    log('retry',{label,attempt:attempt+1,rejected})
-    click=again
+   // Only rejections recorded after this click count.
+   const until=Date.now()+T(5000)
+   let rejected=null
+   while(!done()){
+    const fresh=s.events.filter(ev=>ev.kind==='拒絕'&&ev.seq>seq).map(ev=>ev.text)
+    if(fresh.length){rejected=fresh;break}
+    if(Date.now()>until)break
+    await page.waitForTimeout(20)
    }
+   if(done())return
+   if(!rejected){await wait(done);return}
+   const retryable=rejected.every(r=>RETRYABLE.includes(r))
+   if(!slow||!retryable||attempt>=3)throw Error(label+' rejected: '+rejected.join(', '))
+   log('retry',{label,attempt:attempt+1,rejected})
+   click=again
   }
  }
  // Hold the button down while a new game state redraws the page, then let go. The click must still count.
