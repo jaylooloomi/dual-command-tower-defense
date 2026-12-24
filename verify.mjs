@@ -4,7 +4,7 @@ import {once} from 'node:events'
 // Builds the client, starts the rules-only server on a spare port, runs the browser test,
 // and always stops the server. Usage: npm run test:e2e
 const port=process.env.VERIFY_PORT||'5199'
-// CI has no GPU: software rendering takes most of the CPU, and the game server starves. CI runs at 1x and throttles drawing in e2e.mjs.
+// CI runs at 1x. On GitHub's Windows runners there is no GPU, so the browser's GPU process (priority -7, above normal) starves this server (priority 10, below normal); e2e.mjs lowers that process to below normal and throttles drawing when CI=true.
 const env={...process.env,PORT:port,TEST_SPEED:process.env.CI?'1':'6',RULES_ONLY:'1',GAME_URL:'http://127.0.0.1:'+port}
 const build=spawn(process.execPath,['node_modules/vite/bin/vite.js','build'],{stdio:'inherit'})
 const [buildCode]=await once(build,'exit')

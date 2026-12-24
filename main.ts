@@ -110,6 +110,11 @@ function pad(id: number) {
   draw()
 }
 
+// Redrawing the dock between press and release would swallow the click, so wait until the button is released.
+let dockPressed = false
+$('weapons').addEventListener('pointerdown', () => { dockPressed = true })
+for (const type of ['pointerup', 'pointercancel']) window.addEventListener(type, () => { dockPressed = false })
+
 // Texts that name the station (header, briefing, page title). The ice values are the original HTML.
 function applyCopy(id: StationId) {
   const c = stationCopy[id]
@@ -379,7 +384,7 @@ function draw() {
   const upgAfford = t && t.level < 3 && s.money >= 60 * t.level ? '1' : '0'
   const k = [type, t?.slot, t?.level, affordMask, upgAfford, s.power].join('|')
 
-  if (k !== key) {
+  if (k !== key && !dockPressed) {
     key = k
     if (t) {
       const spec = WEAPON_SPECS[t.type as TowerType]

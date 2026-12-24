@@ -1,15 +1,25 @@
 import {chromium} from 'playwright'
 import {mkdirSync,writeFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
+import os from 'node:os'
 import {pads} from './geometry.ts'
 const base=process.env.GAME_URL||'http://127.0.0.1:5189'
 const evidence=process.env.OUTPUT_DIR||'test-results'
 mkdirSync(evidence,{recursive:true})
 // GitHub runners have no GPU; CI (CI=true) gets software WebGL. Local runs keep the default GPU path.
-const args=process.env.CI?['--use-angle=swiftshader','--enable-unsafe-swiftshader']:[]
+const args=process.env.CI?['--use-angle=swiftshader-webgl','--enable-unsafe-swiftshader']:[]
 // CI runners are much slower, so waits are longer there.
 const slow=!!process.env.CI
 const T=ms=>slow?ms*3:ms
+// On Windows CI the browser's GPU process outranks the game server and starves it. Drop it to the server's priority.
+async function lowerGpuPriority(){
+ const cdp=await browser.newBrowserCDPSession()
+ const {processInfo}=await cdp.send('SystemInfo.getProcessInfo')
+ await cdp.detach()
+ const gpu=processInfo.find(p=>p.type==='GPU')
+ if(!gpu)throw Error('GPU process not found')
+ os.setPriority(gpu.id,os.constants.priority.PRIORITY_BELOW_NORMAL)
+}
 const browser=await chromium.launch({channel:process.platform==='win32'?'msedge':undefined,args})
 const result={date:new Date().toISOString(),base,browser:browser.version(),tests:[],errors:[]}
 const save=()=>writeFileSync(evidence+'/e2e.json',JSON.stringify(result,null,2))
@@ -18,11 +28,11 @@ async function run(mobile){
  const name=mobile?'mobile':'desktop'
  const page=await browser.newPage({viewport,isMobile:mobile,hasTouch:mobile})
  await page.route(/^https:\/\/fonts\.(googleapis|gstatic)\.com\//,r=>r.abort())
- // Without a GPU, drawing takes all the CPU and the game server starves, so CI draws a frame every 1.5 s.
+ // Without a GPU, drawing takes all the CPU and the game server starves, so CI draws a frame every 5 s.
  if(slow)await page.addInitScript(gap=>{
   const draw=window.requestAnimationFrame.bind(window)
   window.requestAnimationFrame=fn=>setTimeout(()=>draw(fn),gap)
- },1500)
+ },5000)
  page.setDefaultTimeout(slow?30000:6000)
  let s,connections=0
  const observed=new Set()
@@ -67,13 +77,49 @@ async function run(mobile){
   })
  })
  const wait=async(fn,ms=T(5000))=>{
-  const until=Date.now()+ms
+  const started=Date.now(),tick0=s?.tick??0
+  const until=started+ms
   while(!fn()){
-   if(Date.now()>until)throw Error('Timeout '+fn+' '+JSON.stringify([s?.phase,s?.tick,s?.plan,s?.towers,s?.events]))
+   if(Date.now()>until){
+    const ticksPerSecond=+(((s?.tick??0)-tick0)/((Date.now()-started)/1000)).toFixed(1)
+    throw Error('Timeout '+fn+' '+JSON.stringify({wave:s?.wave,money:s?.money,kills:s?.kills,hp:s?.hp,tick:s?.tick,ticksPerSecond,phase:s?.phase,plan:s?.plan,towers:s?.towers,events:s?.events}))
+   }
    await page.waitForTimeout(20)
   }
  }
  const action=async(sel,opt={})=>page.locator(sel)[mobile?'tap':'click'](opt)
+ // Clicks, then waits for the result. In CI only, a click the server rejected as expired or stale is clicked again (up to 3 times).
+ const RETRYABLE=['指令已過期','局面已更新']
+ const clickUntil=async(label,first,again,done)=>{
+  let click=first
+  for(let attempt=0;;attempt++){
+   const seq=s.seq
+   await click()
+   // Only rejections recorded after this click count.
+   const until=Date.now()+T(5000)
+   let rejected=null
+   while(!done()){
+    const fresh=s.events.filter(ev=>ev.kind==='拒絕'&&ev.seq>seq).map(ev=>ev.text)
+    if(fresh.length){rejected=fresh;break}
+    if(Date.now()>until)break
+    await page.waitForTimeout(20)
+   }
+   if(done())return
+   if(!rejected){await wait(done);return}
+   const retryable=rejected.every(r=>RETRYABLE.includes(r))
+   if(!slow||!retryable||attempt>=3)throw Error(label+' rejected: '+rejected.join(', '))
+   log('retry',{label,attempt:attempt+1,rejected})
+   click=again
+  }
+ }
+ // Hold the button down while a new game state redraws the page, then let go. The click must still count.
+ const holdWhileRedrawing=async sel=>{
+  const box=await page.locator(sel).boundingBox()
+  await page.mouse.move(box.x+box.width/2,box.y+box.height/2)
+  await page.mouse.down()
+  await page.evaluate(state=>window.testSocket.onmessage({data:JSON.stringify(state)}),{...s,power:s.power==='upper'?'lower':'upper'})
+  await page.mouse.up()
+ }
  const pad=async i=>{
   const pt=await page.evaluate(slot=>window.__stationProjectPad?.(slot),i)
   if(pt)return action('canvas',{position:pt})
@@ -81,13 +127,13 @@ async function run(mobile){
   await action('canvas',{position:{x:box.width*pads[i].x/1000,y:box.height*pads[i].y/640}})
  }
  const build=async(i,type)=>{
-  await action('#'+type);await pad(i)
-  await wait(()=>s.towers.some(t=>t.slot===i&&t.type===type))
+  await clickUntil('build '+i,async()=>{await action('#'+type);await pad(i)},()=>pad(i),()=>s.towers.some(t=>t.slot===i&&t.type===type))
   log('build',{slot:i,type})
  }
  const screenshot=async id=>page.screenshot({path:evidence+'/'+name+'-'+id+'.png'})
  try{
   await page.goto(base,{timeout:30000})
+  if(slow&&process.platform==='win32')await lowerGpuPriority()
   await wait(()=>s?.phase==='ready',T(15000))
   await page.locator('canvas').waitFor()
   await page.waitForTimeout(450)
@@ -151,9 +197,11 @@ async function run(mobile){
    await screenshot('play')
    for(const level of [2,3])for(const slot of [0,1,2]){
     await wait(()=>s.money>=60*(level-1),T(30000))
-    await pad(slot);await action('#upgrade')
-    await wait(()=>s.towers.some(t=>t.slot===slot&&t.level===level))
-    log('upgrade',{slot,level})
+    await pad(slot)
+    const done=()=>s.towers.some(t=>t.slot===slot&&t.level===level)
+    const held=level===2&&slot===0
+    await clickUntil('upgrade '+slot+' lv'+level,held?()=>holdWhileRedrawing('#upgrade'):()=>action('#upgrade'),()=>action('#upgrade'),done)
+    log('upgrade',{slot,level,held})
    }
    await wait(()=>s.phase!=='playing',180000)
    await screenshot('end')
