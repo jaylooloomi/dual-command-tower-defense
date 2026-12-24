@@ -6,14 +6,18 @@ import {mkdirSync,existsSync} from 'node:fs'
 import assert from 'node:assert/strict'
 
 // Screenshot tool for README images. The rules are the real Room; the page is the real build.
-// The only fake part is time: the browser clock moves only when this script steps it, one 50 ms tick per frame,
-// so a tick on the server is one frame on screen and the explosions do not pile up as they do on a slow CI GPU.
-// Usage: node capture.mjs [outDir]    PLAN_ONLY=1 prints the chosen ticks without starting a browser.
+// The only fake parts are time and the connection: the browser clock moves only when this script steps it, one 50 ms
+// tick per frame, so a tick on the server is one frame on screen and the effects do not pile up as they do on a slow
+// CI GPU. The WebSocket is a stand-in that hands the page the states this script computes.
+// Usage: node capture.mjs [outDir] [shotName|all]    PLAN_ONLY=1 prints the chosen ticks without starting a browser.
 const out=process.argv[2]||'test-results/capture'
+const only=process.argv[3]||'all'
 const planOnly=process.env.PLAN_ONLY==='1'
 const port=Number(process.env.CAPTURE_PORT||5197)
 const LEAD=40 // frames drawn before the shot tick, so only the last two seconds of effects are on screen
 const cost={gun:60,blast:90,slow:70}
+const t0=Date.now()
+const log=(...args)=>console.log(`[${((Date.now()-t0)/1000).toFixed(1)}s]`,...args)
 
 // Ridge: the same three towers, built on pads 2, 1, 0 (0, 1, 2 loses).
 const RIDGE_TYPES=['gun','blast','slow']
@@ -45,7 +49,7 @@ function bossScore(s){
  return onRoute(s).length
 }
 
-// One deterministic play. Yields the room state after every tick. Commands come from the same rules as balance.mjs.
+// One deterministic play. Yields the room state after every tick. Commands follow the same rules as balance.mjs.
 function* play(shot){
  const room=new Room(),s=room.s
  const send=(type,args={})=>{
@@ -86,20 +90,33 @@ function describe(state){
  return {tick:state.tick,wave:state.wave,core:state.hp,phase:state.phase,enemies}
 }
 
-// Pass 2: replay the same play, send each state to the page from LEAD ticks before the shot, one frame per tick.
-async function shoot(browser,shot,pick,server){
+// Every stage has its own time limit, so a stall names the stage it stopped in.
+async function stage(name,ms,promise){
+ let timer
+ const limit=new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('stalled at: '+name)),ms)})
+ try{
+  const value=await Promise.race([promise,limit])
+  log('ok',name)
+  return value
+ }finally{
+  clearTimeout(timer)
+ }
+}
+
+// Pass 2: replay the same play and send each state from LEAD ticks before the shot, one frame per state.
+async function shoot(browser,shot,pick){
  const [width,height]=shot.viewport
- const context=await browser.newContext({viewport:{width,height}})
+ const context=await stage('new context',30000,browser.newContext({viewport:{width,height}}))
  await context.route(/^https:\/\/fonts\.(googleapis|gstatic)\.com\//,r=>r.abort())
- // A seeded random keeps the camera shake, and so the image, the same on every run.
  await context.addInitScript(()=>{
+  // Seeded random keeps the camera shake, and so the image, the same on every run.
   let seed=12345
   Math.random=()=>{seed=(seed*16807)%2147483647;return (seed-1)/2147483646}
+  // Clock and frames: requestAnimationFrame callbacks run only when __step advances the clock.
   let now=0,queue=[],nextId=1
   performance.now=()=>now
   window.requestAnimationFrame=fn=>{const id=nextId++;queue.push({id,fn});return id}
   window.cancelAnimationFrame=id=>{queue=queue.filter(q=>q.id!==id)}
-  // Advances the clock by ms in frames of at most 50 ms (one tick), running each frame once.
   window.__step=ms=>{
    let left=ms
    while(left>0){
@@ -110,46 +127,42 @@ async function shoot(browser,shot,pick,server){
     for(const q of run)q.fn(now)
    }
   }
-  window.__received=0
-  const Socket=window.WebSocket
-  window.WebSocket=class extends Socket{
-   constructor(...args){
-    super(...args)
-    this.addEventListener('message',e=>{if(!JSON.parse(e.data).key)window.__received++})
+  // Stand-in for the server socket: the game only uses onopen, onmessage, onclose, send and readyState.
+  class FakeSocket{
+   constructor(url){
+    this.url=url
+    this.readyState=1
+    window.__socket=this
+    setTimeout(()=>{if(this.onopen)this.onopen({})},0)
    }
+   send(){}
+   close(){}
   }
+  window.WebSocket=FakeSocket
  })
- const page=await context.newPage()
+ const page=await stage('new page',30000,context.newPage())
  const errors=[]
  page.on('pageerror',e=>errors.push(e.message))
- let socket
- const connected=new Promise(resolve=>{
-  page.routeWebSocket(/\/play$/,ws=>{
-   socket=ws
-   ws.onMessage(raw=>{if(JSON.parse(raw).resume!==undefined){ws.send(JSON.stringify({key:'capture'}));resolve()}})
-  })
- })
- await page.goto(`http://127.0.0.1:${port}`,{timeout:60000})
- await connected
- await page.waitForFunction(()=>document.querySelector('#net')?.textContent.includes('已連線'),null,{timeout:60000})
- await page.addStyleTag({content:'#banner{display:none!important}'})
+ await stage('load page',60000,page.goto(`http://127.0.0.1:${port}`,{timeout:60000}))
+ await stage('connect',60000,page.waitForFunction(()=>document.querySelector('#net')?.textContent.includes('已連線'),null,{timeout:60000,polling:100}))
+ await stage('hide banner',10000,page.addStyleTag({content:'#banner{display:none!important}'}))
 
- let sent=0
+ // Each state is handed to the page and drawn in one call, so the order cannot slip.
+ const feed=(json,ms)=>page.evaluate(([json,ms])=>{window.__socket.onmessage({data:json});window.__step(ms)},[json,ms])
  const first=pick.index-LEAD
  let index=0
  for(const state of play(shot)){
   if(index>=first&&index<=pick.index){
-   socket.send(JSON.stringify(state))
-   sent++
-   await page.waitForFunction(n=>window.__received>=n,sent,{timeout:60000,polling:50})
-   await page.evaluate(()=>window.__step(50))
+   const json=JSON.stringify(state)
+   if(index===first)await stage('first frame',60000,feed(JSON.stringify({key:'capture'}),0).then(()=>feed(json,50)))
+   else await stage('frame '+(index-first),60000,feed(json,50))
   }
   index++
   if(index>pick.index)break
  }
- await page.evaluate(()=>new Promise(r=>setTimeout(r,200)))
+ await stage('settle',10000,page.evaluate(()=>new Promise(r=>setTimeout(r,200))))
  const file=`${out}/${shot.name}-${width}.png`
- await page.screenshot({path:file})
+ await stage('screenshot',60000,page.screenshot({path:file}))
  assert.deepEqual(errors,[],'page errors')
  await context.close()
  return file
@@ -158,15 +171,13 @@ async function shoot(browser,shot,pick,server){
 const plans=[]
 for(const shot of shots){
  if(shot.sameAs){
-  const same=plans.find(p=>p.shot.name===shot.sameAs)
-  plans.push({shot,pick:same.pick})
+  plans.push({shot,pick:plans.find(p=>p.shot.name===shot.sameAs).pick})
   continue
  }
- const pick=pickTick(shot)
- plans.push({shot,pick})
+ plans.push({shot,pick:pickTick(shot)})
 }
 for(const {shot,pick} of plans){
- console.log(shot.name,JSON.stringify(describe(pick.state)),"END",JSON.stringify(pick.end))
+ log(shot.name,JSON.stringify(describe(pick.state)),'END',JSON.stringify(pick.end))
 }
 if(planOnly)process.exit(0)
 
@@ -176,12 +187,13 @@ const env={...process.env,RULES_ONLY:'1',PORT:String(port),TEST_SPEED:'1'}
 delete env.GAME_AGENT
 const server=spawn(process.execPath,['server.ts'],{env,stdio:['ignore','pipe','inherit']})
 try{
- await Promise.race([once(server.stdout,'data'),once(server,'exit').then(()=>{throw Error('server failed')})])
- const browser=await chromium.launch({args:['--use-angle=swiftshader-webgl','--enable-unsafe-swiftshader']})
+ await stage('server',30000,Promise.race([once(server.stdout,'data'),once(server,'exit').then(()=>{throw Error('server failed')})]))
+ const browser=await stage('browser',120000,chromium.launch({args:['--use-angle=swiftshader-webgl','--enable-unsafe-swiftshader']}))
  try{
   for(const {shot,pick} of plans){
-   const file=await shoot(browser,shot,pick,server)
-   console.log(file,JSON.stringify(describe(pick.state)))
+   if(only!=='all'&&only!==shot.name)continue
+   const file=await shoot(browser,shot,pick)
+   log('saved',file,JSON.stringify(describe(pick.state)))
   }
  }finally{
   await browser.close()
