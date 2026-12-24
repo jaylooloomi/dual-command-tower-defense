@@ -9,6 +9,7 @@ mkdirSync(evidence,{recursive:true})
 const args=process.env.CI?['--use-angle=swiftshader','--enable-unsafe-swiftshader']:[]
 // CI runners are much slower, so waits are longer there.
 const slow=!!process.env.CI
+const T=ms=>slow?ms*3:ms
 const browser=await chromium.launch({channel:process.platform==='win32'?'msedge':undefined,args})
 const result={date:new Date().toISOString(),base,browser:browser.version(),tests:[],errors:[]}
 const save=()=>writeFileSync(evidence+'/e2e.json',JSON.stringify(result,null,2))
@@ -17,7 +18,7 @@ async function run(mobile){
  const name=mobile?'mobile':'desktop'
  const page=await browser.newPage({viewport,isMobile:mobile,hasTouch:mobile})
  await page.route(/^https:\/\/fonts\.(googleapis|gstatic)\.com\//,r=>r.abort())
- page.setDefaultTimeout(slow?20000:6000)
+ page.setDefaultTimeout(slow?30000:6000)
  let s,connections=0
  const observed=new Set()
  const rows=[]
@@ -60,7 +61,7 @@ async function run(mobile){
    }
   })
  })
- const wait=async(fn,ms=slow?15000:5000)=>{
+ const wait=async(fn,ms=T(5000))=>{
   const until=Date.now()+ms
   while(!fn()){
    if(Date.now()>until)throw Error('Timeout '+fn+' '+JSON.stringify([s?.phase,s?.tick,s?.plan,s?.towers,s?.events.slice(0,4)]))
@@ -82,7 +83,7 @@ async function run(mobile){
  const screenshot=async id=>page.screenshot({path:evidence+'/'+name+'-'+id+'.png'})
  try{
   await page.goto(base,{timeout:30000})
-  await wait(()=>s?.phase==='ready',15000)
+  await wait(()=>s?.phase==='ready',T(15000))
   await page.locator('canvas').waitFor()
   await page.waitForTimeout(450)
   await action('#start')
@@ -121,7 +122,7 @@ async function run(mobile){
    log('restored')
    const room=s.roomId,before=s.tick
    await page.evaluate(()=>window.testSocket.close())
-   await wait(()=>connections>=2&&s.tick>before+5,10000)
+   await wait(()=>connections>=2&&s.tick>before+5,T(10000))
    assert.equal(s.roomId,room);assert.equal(s.towers.length,1)
    log('resumed',{connections,before})
    const send=async cmd=>page.evaluate(c=>window.testSocket.send(JSON.stringify(c)),cmd)
@@ -140,11 +141,11 @@ async function run(mobile){
    log('TTS toggled twice (audio unverified)')
   }else{
    await build(1,'blast')
-   await wait(()=>s.money>=70,16000)
+   await wait(()=>s.money>=70,T(16000))
    await build(2,'slow')
    await screenshot('play')
    for(const level of [2,3])for(const slot of [0,1,2]){
-    await wait(()=>s.money>=60*(level-1),30000)
+    await wait(()=>s.money>=60*(level-1),T(30000))
     await pad(slot);await action('#upgrade')
     await wait(()=>s.towers.some(t=>t.slot===slot&&t.level===level))
     log('upgrade',{slot,level})
