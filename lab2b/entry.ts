@@ -20,6 +20,8 @@ const base: any = { phase: 'playing', wave: 3, tick: 700, hp: 17, money: 200, pl
 ;(window as any).setup = (id: 'ice' | 'ridge') => {
   const el = document.querySelector('#el') as HTMLElement
   const t0 = performance.now()
+  const v = (window as any).__variant
+  if (v) for (const k of Object.keys(v)) { const pal: any = stationMaps[id].palette; pal[k] = k === 'lights' || k === 'fog' || k === 'terrain' ? { ...pal[k], ...v[k] } : v[k] }
   const st = mount(el, stationMaps[id], () => {}, undefined, stationCopy[id].canvasLabel)
   let now = performance.now()
   const run = (n: number) => { for (let i = 0; i < n; i++) cb((now += 50)) }

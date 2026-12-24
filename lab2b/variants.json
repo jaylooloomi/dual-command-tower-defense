@@ -1,0 +1,42 @@
+{
+  "a": {
+    "background": "#2b1d35", "fog": { "color": "#3b2842", "density": 0.0048 },
+    "lights": {
+      "hemi": { "sky": "#9a8be0", "ground": "#3a2440", "intensity": 1.0 },
+      "sun": { "color": "#ffb48a", "intensity": 3.2, "position": [-86, 55, 40] },
+      "rim": { "color": "#8fa6ff", "intensity": 0.7, "position": [58, 34, -54] },
+      "warm": { "color": "#ff8f63", "intensity": 0.35, "position": [46, 14, 62] }
+    },
+    "terrain": { "deepIce": "#352b4d", "basalt": "#2a2233", "midSnow": "#9a86ad", "brightSnow": "#f2dbe4", "iceColor": "#5a4a7a", "iceEmissive": "#1c1430", "iceEmissiveIntensity": 0.4 }
+  },
+  "b": {
+    "background": "#33222f", "fog": { "color": "#4a2f3f", "density": 0.0052 },
+    "lights": {
+      "hemi": { "sky": "#a493d8", "ground": "#40283a", "intensity": 1.15 },
+      "sun": { "color": "#ffa877", "intensity": 4.0, "position": [-88, 48, 34] },
+      "rim": { "color": "#9d8cff", "intensity": 0.75, "position": [58, 34, -54] },
+      "warm": { "color": "#ff7f5a", "intensity": 0.5, "position": [46, 14, 62] }
+    },
+    "terrain": { "deepIce": "#3a2f55", "basalt": "#302638", "midSnow": "#a08bb0", "brightSnow": "#ffe6ea", "iceColor": "#66558a", "iceEmissive": "#21173a", "iceEmissiveIntensity": 0.4 }
+  },
+  "c": {
+    "background": "#2b1d35", "fog": { "color": "#3a2a48", "density": 0.0046 },
+    "lights": {
+      "hemi": { "sky": "#8f8be6", "ground": "#33243f", "intensity": 0.95 },
+      "sun": { "color": "#ffba94", "intensity": 3.4, "position": [-80, 56, -48] },
+      "rim": { "color": "#ff9a7a", "intensity": 0.55, "position": [54, 26, 48] },
+      "warm": { "color": "#ff8f63", "intensity": 0.35, "position": [-40, 18, 50] }
+    },
+    "terrain": { "deepIce": "#332a4a", "basalt": "#2a2233", "midSnow": "#8f7fa8", "brightSnow": "#f0d8e2", "iceColor": "#54467a", "iceEmissive": "#1a1330", "iceEmissiveIntensity": 0.4 }
+  },
+  "d": {
+    "background": "#2a1f38", "fog": { "color": "#372a48", "density": 0.0046 },
+    "lights": {
+      "hemi": { "sky": "#a9a0e8", "ground": "#3c2a48", "intensity": 1.2 },
+      "sun": { "color": "#ffc3a0", "intensity": 2.8, "position": [-84, 60, 30] },
+      "rim": { "color": "#8fa6ff", "intensity": 0.8, "position": [58, 34, -54] },
+      "warm": { "color": "#ff8f63", "intensity": 0.4, "position": [46, 14, 62] }
+    },
+    "terrain": { "deepIce": "#3d3358", "basalt": "#332a40", "midSnow": "#a796bc", "brightSnow": "#efe2ef", "iceColor": "#63548a", "iceEmissive": "#1e1636", "iceEmissiveIntensity": 0.4 }
+  }
+}
