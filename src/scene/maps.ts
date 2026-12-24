@@ -213,7 +213,7 @@ export const stationCopy: Record<StationId, StationCopy> = {
     kicker: 'STATION 08 // DEFENSE PROTOCOL',
     briefingTitle: '暮光裂谷防衛作戰',
     briefingLead:
-      '你指揮 <strong>8 座防禦塔基座</strong> 與電力過載系統，<strong>岔口班長</strong> 負責即時分流上下路線與釋放批次。兩路看起來差不多長，但敵人走上路要多花四成時間。守住裂谷核心，撐過五波強襲。',
+      '你指揮 <strong>8 座防禦塔基座</strong> 與電力過載系統，<strong>岔口班長</strong> 負責分流上下路線與釋放批次。兩路看起來差不多長，但敵人走上路要多花四成時間。撐過五波強襲。',
     canvasLabel: '暮光裂谷 3D 戰術場域，點選加號建造防禦塔，右鍵拖曳旋轉視角',
     banner: '暮光裂谷進入戰備',
     upperHint: '上路要走比較久，可喊「走上路」爭取輸出時間',
