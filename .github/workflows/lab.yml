@@ -1,4 +1,4 @@
-# Temporary: proves the held-button check catches the lost click. Never merged.
+# Temporary: pictures of the second map before its pull request. Never merged.
 name: lab
 on:
   push:
@@ -6,33 +6,22 @@ on:
 permissions:
   contents: read
 jobs:
-  lab:
-    name: ${{ matrix.os }} ${{ matrix.fix }}
+  look:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
-        fix: [with-fix, without-fix]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 14
+        what: ["scene.mjs ice", "scene.mjs ridge", "page.mjs"]
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
       - uses: actions/setup-node@v4
         with: {node-version: 24, cache: npm}
       - run: npm ci
-      - if: matrix.fix == 'without-fix'
-        run: node -e "const fs=require('fs');const s=fs.readFileSync('main.ts','utf8');if(!s.includes(' && !dockPressed'))throw 1;fs.writeFileSync('main.ts',s.replace(' && !dockPressed',''))"
-      - run: npx tsc
-      - if: runner.os == 'Linux'
-        run: npx playwright install --with-deps chromium
-      - run: npm run test:e2e
-        env:
-          LAB_ARGS: '--use-angle=swiftshader-webgl --enable-unsafe-swiftshader'
-          LAB_GAP: 5000
-          LAB_SPEED: 1
-          LAB_PRIO: 10
+      - run: npx playwright install --with-deps chromium
+      - run: sudo apt-get install -y fonts-noto-cjk
+      - run: node lab2b/${{ matrix.what }}
       - uses: actions/upload-artifact@v4
         if: always()
-        with:
-          name: lab-${{ matrix.os }}-${{ matrix.fix }}
-          path: test-results/
+        with: {name: "look-${{ strategy.job-index }}", path: out/}
