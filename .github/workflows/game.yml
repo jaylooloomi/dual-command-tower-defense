@@ -32,3 +32,30 @@ jobs:
         with:
           name: game-results-${{ matrix.os }}
           path: test-results/
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # Scratch files go to the runner temp folder, so only the ZIP and the check results are kept.
+      - run: npm run package:win
+        env:
+          PACK_WORK: ${{ runner.temp }}/dc-pack
+      - run: npm run test:package
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: DualCommand-Windows-x64
+          path: DualCommand-Windows-x64.zip
+          if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: package-results-windows
+          path: test-results/
